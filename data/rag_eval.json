@@ -1,0 +1,12 @@
+[
+  {"question": "At inference time, what are the two ways to use the trained low-rank update, and when would you keep it separate?", "pdf": "LoRA_addendum.pdf", "page": 4},
+  {"question": "How can subword tokenization still represent a word it has never seen before?", "pdf": "bpe_one_pager.pdf", "page": 1},
+  {"question": "Why is it a bad idea for an agent to keep every memory forever, even if storage is cheap?", "pdf": "topic10_memory.pdf", "page": 5},
+  {"question": "Where do the step-by-step training traces for a reasoning model come from?", "pdf": "topic9_advanced_reasoning.pdf", "page": 4},
+  {"question": "What does taking the largest value in each small block of a feature map achieve?", "pdf": "AI4015_BG2_CNN.pdf", "page": 5},
+  {"question": "Why do contrastive models like CLIP and SimCLR train with very large batches?", "pdf": "contrastive_learning_notes.pdf", "page": 11},
+  {"question": "Why are the predictions made at the input positions ignored when measuring the training error?", "pdf": "decoder_only_handout.pdf", "page": 3},
+  {"question": "In a very large mixture-of-experts model, roughly what share of the experts is actually used for one token?", "pdf": "lecture5_agentic.pdf", "page": 7},
+  {"question": "How did a team's success rate change as they added an instruction file, verification commands and a progress file around the same model?", "pdf": "harness_part1_fundamentals.pdf", "page": 5},
+  {"question": "What happened to coding scores when the editor changed the harness without running and comparing the changes?", "pdf": "harness_part2_research.pdf", "page": 7}
+]

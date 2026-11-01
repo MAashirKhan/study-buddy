@@ -2,10 +2,8 @@
 ## Done
 - Step 0: setup (venv, packages, folders, .env)
 - Step 1: llm.py with cache + trace (config, trace, llm, tests)
-- Step 2: RAG ingest + search (ingest.py, search.py, test_rag.py, rag_eval.py)
+- Step 2: ingest + search_notes, rag_eval 9/10
 ## Next
-- Build `data/rag_eval.json`, run `python -m src.rag.ingest`, then `python experiments/rag_eval.py`
-- Next harness / feature from the course plan
+- Step 3: H0 (single call) and H1 (retrieve-then-answer)
 ## Known issues
-- `data/rag_eval.json` not present yet; eval script expects it
-- Confirm `pytest -q` finishes under 5s locally (fake encoder + lazy MiniLM import)
+- Table-heavy pages retrieve weakly (rag_eval miss: harness_part1 p5)

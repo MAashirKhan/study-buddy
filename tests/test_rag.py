@@ -14,6 +14,8 @@ from src.rag.ingest import (
     chunk_text,
     chunks_from_pages,
     clean_text,
+    glued_token_stats,
+    is_glued_token,
     load_chunks,
     save_chunks,
 )
@@ -39,7 +41,33 @@ def _fake_encoder_only(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_clean_text_collapses_whitespace() -> None:
-    assert clean_text("  a\n\tb   c  ") == "a b c"
+    assert clean_text("  aa\n\tbb   c  ") == "aa bb c"
+
+
+def test_clean_text_drops_single_char_lines() -> None:
+    raw = "hello\ni\nworld\ns\nm\nok"
+    assert clean_text(raw) == "hello world ok"
+
+
+def test_glued_token_metric() -> None:
+    glued = "a" * 25  # letters only, length > 20
+    punct_glued = "word-" + ("x" * 20)  # letters + punctuation, length > 20
+    short = "a" * 20  # not longer than 20
+    with_digit = ("a" * 20) + "1"  # has a digit → not glued
+
+    assert is_glued_token(glued)
+    assert is_glued_token(punct_glued)
+    assert not is_glued_token(short)
+    assert not is_glued_token(with_digit)
+    assert not is_glued_token("hello")
+
+    text = f"hello {glued} world {short} {with_digit}"
+    count, total, pct = glued_token_stats(text)
+    assert total == 5
+    assert count == 1
+    assert pct == pytest.approx(20.0)
+
+    assert glued_token_stats("") == (0, 0, 0.0)
 
 
 def test_chunking_overlap_and_size() -> None:

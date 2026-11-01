@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +16,8 @@ MODEL_NAME: str = "sentence-transformers/all-MiniLM-L6-v2"
 
 CHUNK_SIZE: int = 200
 OVERLAP: int = 40
+X_TOLERANCE: float = 1.5
+GLUED_TOKEN_MIN_LEN: int = 20
 
 
 def save_chunks(chunks: list[dict], path: Path) -> None:
@@ -34,9 +37,46 @@ def load_chunks(path: Path) -> list[dict]:
     return data
 
 
+def drop_single_char_lines(text: str) -> str:
+    """Drop watermark-style lines that are only a single character (e.g. i/s/m)."""
+    kept: list[str] = []
+    for line in text.splitlines():
+        if len(line.strip()) == 1:
+            continue
+        kept.append(line)
+    return "\n".join(kept)
+
+
 def clean_text(text: str) -> str:
-    """Collapse whitespace; strip ends."""
+    """Drop single-char lines, then collapse whitespace."""
+    text = drop_single_char_lines(text)
     return " ".join(text.split())
+
+
+def _is_letter_or_punct(ch: str) -> bool:
+    if ch.isalpha():
+        return True
+    return unicodedata.category(ch).startswith("P")
+
+
+def is_glued_token(token: str) -> bool:
+    """True if token is longer than 20 chars and only letters/punctuation."""
+    return len(token) > GLUED_TOKEN_MIN_LEN and all(
+        _is_letter_or_punct(ch) for ch in token
+    )
+
+
+def glued_token_stats(text: str) -> tuple[int, int, float]:
+    """
+    Return (glued_count, total_tokens, percent_glued).
+    percent_glued is 0.0 when there are no tokens.
+    """
+    tokens = text.split()
+    total = len(tokens)
+    if total == 0:
+        return 0, 0, 0.0
+    glued = sum(1 for t in tokens if is_glued_token(t))
+    return glued, total, 100.0 * glued / total
 
 
 def chunk_text(
@@ -99,9 +139,37 @@ def extract_pdf_pages(pdf_path: Path) -> list[tuple[str, int, str]]:
     pages: list[tuple[str, int, str]] = []
     with pdfplumber.open(pdf_path) as pdf:
         for page_num, page in enumerate(pdf.pages, start=1):
-            raw = page.extract_text() or ""
+            raw = page.extract_text(x_tolerance=X_TOLERANCE) or ""
             pages.append((pdf_name, page_num, raw))
     return pages
+
+
+def _print_glued_metrics(pages: list[tuple[str, int, str]]) -> None:
+    """Print glued-token % per PDF and overall (on cleaned page text)."""
+    by_pdf: dict[str, list[str]] = {}
+    for pdf_name, _page, raw in pages:
+        cleaned = clean_text(raw)
+        if not cleaned:
+            continue
+        by_pdf.setdefault(pdf_name, []).append(cleaned)
+
+    overall_glued = 0
+    overall_total = 0
+    for pdf_name in sorted(by_pdf):
+        text = " ".join(by_pdf[pdf_name])
+        glued, total, pct = glued_token_stats(text)
+        print(f"Glued tokens {pdf_name}: {pct:.2f}% ({glued}/{total})")
+        overall_glued += glued
+        overall_total += total
+
+    if overall_total == 0:
+        overall_pct = 0.0
+    else:
+        overall_pct = 100.0 * overall_glued / overall_total
+    print(
+        f"Glued tokens overall: {overall_pct:.2f}% "
+        f"({overall_glued}/{overall_total})"
+    )
 
 
 def ingest(
@@ -146,6 +214,8 @@ def ingest(
     save_chunks(chunks, chunks_path)
     vectors_path.parent.mkdir(parents=True, exist_ok=True)
     np.save(vectors_path, vectors)
+
+    _print_glued_metrics(all_pages)
 
     return len(pdf_paths), n_pages, len(chunks)
 

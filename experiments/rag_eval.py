@@ -31,6 +31,13 @@ def main() -> None:
             f"{status}\tpdf={want_pdf}\tpage={want_page}\t"
             f"q={question!r}"
         )
+        if not found:
+            for i, r in enumerate(results, start=1):
+                snippet = r["text"][:120]
+                print(
+                    f"  top{i}\tpdf={r['pdf']}\tpage={r['page']}\t"
+                    f"score={r['score']:.4f}\ttext={snippet!r}"
+                )
 
     n = len(items)
     rate = hits / n
