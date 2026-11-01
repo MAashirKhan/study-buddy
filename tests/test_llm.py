@@ -99,7 +99,8 @@ def test_trace_line_is_written(
 
     trace_file = trace.TRACES_DIR / f"{run_id}.jsonl"
     assert trace_file.is_file()
-    lines = trace_file.read_text(encoding="utf-8").strip().splitlines()
+    with trace_file.open(encoding="utf-8") as fh:
+        lines = fh.read().strip().splitlines()
     assert len(lines) == 1
     record = json.loads(lines[0])
     assert record["kind"] == "llm"

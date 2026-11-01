@@ -5,3 +5,5 @@ __pycache__/
 data/cache.sqlite
 data/vectors.npy
 traces/
+data/pdfs
+data/chunks.json
