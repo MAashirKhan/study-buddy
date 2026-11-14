@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from src.memory.store import reset as reset_memory
 from src.simulate import run_student
 from src.students import load_students
 
@@ -43,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--harness",
         required=True,
-        choices=["h0", "h1", "h2"],
+        choices=["h0", "h1", "h2", "h4"],
         help="Harness name",
     )
     parser.add_argument(
@@ -58,6 +59,8 @@ def main(argv: list[str] | None = None) -> int:
 
     records = load_students(args.students)
     for record in records:
+        # Independent runs: clear this student's long-term memory first.
+        reset_memory(str(record["id"]))
         days = run_student(
             args.harness,
             record,

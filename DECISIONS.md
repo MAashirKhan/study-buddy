@@ -22,3 +22,6 @@
   Empty replies are logged as llm_empty, retried once with double max_tokens on finish_reason=length, never cached.
 2026-11-15 Measured cost (2 days, 3 dev students): H0 ~4 real calls per student-day, H2 ~9-10. H2 used ~8-11x the tokens of H0.
 2026-11-15 Old results/raw cleared after the shuffle fix (they used the unshuffled order).
+2026-11-15 Memory score = 1.0*cosine + 0.5*exp(-0.05*days) + 0.3*importance/10, top-4 recall.
+  Consolidation = LLM JSON (validated) + rule-based episodic record per wrong answer (backup if LLM output is bad).
+2026-11-15 Two-session test: H2 FAIL (no memory), H4 PASS (LoRA chosen on day 2). Same model, same prompt; only the harness changed.
