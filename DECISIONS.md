@@ -12,3 +12,4 @@
   Validator dropped malformed JSON, truncated replies and wrong-page items.
   Hand-check: 43/43 checked against PDF text; 5 fixed (1 wrong answer option harness_03; 3 wrong pages contrastive_03, moe_05, reasoning_03; 1 explanation agent_04).
 2026-11-14 429 handling: wait for the API's hint (Retry-After / "try again in Ns"), max 60s; never retry "Request too large".
+2026-11-14 Simulated students: 8 scripted, named (dev: Ali, Sara, Hamza; held-out: Ayesha, Bilal, Fatima, Usman, Zainab), 3 weak topics each, learn/forget rates. No LLM, seeded. Held-out used only for the final run.
