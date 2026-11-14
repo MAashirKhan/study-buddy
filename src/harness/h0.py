@@ -16,6 +16,7 @@ class H0SingleCall(Harness):
     def answer(self, question: str, run_id: str) -> dict[str, Any]:
         messages = [
             {"role": "system", "content": _SYSTEM},
+            *self._history,
             {"role": "user", "content": question},
         ]
         text, usage = llm_with_usage(messages, run_id=run_id)

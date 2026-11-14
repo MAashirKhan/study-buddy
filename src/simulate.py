@@ -1,0 +1,261 @@
+"""Day simulator: run a harness against a scripted student for N days."""
+
+from __future__ import annotations
+
+import json
+import random
+from pathlib import Path
+from typing import Any
+
+from src.harness import get_harness
+from src.students import Student
+from src.tools import quiz as quiz_mod
+from src.tools.quiz import grade_answer, make_quiz
+
+TOPICS_PATH: Path = Path("data/topics.json")
+RAG_EVAL_PATH: Path = Path("data/rag_eval.json")
+RESULTS_RAW_DIR: Path = Path("results/raw")
+
+
+def parse_topics(text: str, valid_topics: list[str], n: int) -> list[str] | None:
+    """
+    Parse a line like ``Topics: a; b; c`` (case-insensitive names).
+
+    Returns canonical topic names from ``valid_topics``, or None if missing,
+    wrong count, or any unknown topic.
+    """
+    if not text or not str(text).strip():
+        return None
+
+    line: str | None = None
+    for candidate in str(text).strip().splitlines():
+        stripped = candidate.strip()
+        if stripped.lower().startswith("topics:"):
+            line = stripped
+
+    if line is None:
+        return None
+
+    rest = line.split(":", 1)[1].strip()
+    if not rest:
+        return None
+
+    parts = [p.strip() for p in rest.split(";")]
+    parts = [p for p in parts if p]
+    if len(parts) != n:
+        return None
+
+    lookup = {t.lower(): t for t in valid_topics}
+    chosen: list[str] = []
+    seen: set[str] = set()
+    for part in parts:
+        canonical = lookup.get(part.lower())
+        if canonical is None or canonical in seen:
+            return None
+        seen.add(canonical)
+        chosen.append(canonical)
+    return chosen
+
+
+def _load_topics() -> list[str]:
+    with TOPICS_PATH.open(encoding="utf-8") as fh:
+        data = json.load(fh)
+    return [str(row["topic"]) for row in data]
+
+
+def _load_rag_eval() -> list[dict[str, Any]]:
+    with RAG_EVAL_PATH.open(encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, list):
+        raise ValueError(f"Expected a list in {RAG_EVAL_PATH}")
+    return data
+
+
+def _bank_by_id() -> dict[str, dict[str, Any]]:
+    """Index the active quiz bank (same source as make_quiz / grade_answer)."""
+    return {str(item["id"]): item for item in quiz_mod._load_bank()}
+
+
+def _choose_topics(
+    harness: Any,
+    prompt: str,
+    valid_topics: list[str],
+    n: int,
+    run_id: str,
+    rng: random.Random,
+) -> tuple[list[str], int, int, int]:
+    """
+    Ask the harness for topics; fall back to RNG on parse failure.
+
+    Returns (topics, format_failures, llm_calls, tokens).
+    """
+    result = harness.answer(prompt, run_id=run_id)
+    llm_calls = int(result.get("steps", 1))
+    tokens = int(result.get("tokens", 0))
+    parsed = parse_topics(result.get("answer", ""), valid_topics, n)
+    if parsed is None:
+        return rng.sample(list(valid_topics), n), 1, llm_calls, tokens
+    return parsed, 0, llm_calls, tokens
+
+
+def _run_quiz_loop(
+    topics: list[str],
+    *,
+    student: Student,
+    harness: Any,
+    bank_index: dict[str, dict[str, Any]],
+    seen_ids: list[str],
+) -> list[dict[str, Any]]:
+    """Quiz the student on each topic; chat results into the harness history."""
+    results: list[dict[str, Any]] = []
+    for topic in topics:
+        public = make_quiz(topic, exclude_ids=seen_ids)
+        if "error" in public:
+            continue
+        qid = str(public["id"])
+        full = bank_index.get(qid)
+        if full is None:
+            continue
+
+        chosen_idx = student.answer(full)
+        graded = grade_answer(qid, chosen_idx)
+        if "error" in graded:
+            continue
+
+        correct = bool(graded["correct"])
+        explanation = str(graded["explanation"])
+        student.review(topic)
+        harness.chat(
+            "user",
+            f"Quiz result: topic={topic}, correct={correct}. Explanation: {explanation}",
+        )
+        seen_ids.append(qid)
+        results.append({"topic": topic, "qid": qid, "correct": correct})
+    return results
+
+
+def run_student(
+    harness_name: str,
+    student_record: dict[str, Any],
+    days: int = 7,
+    seed: int = 1,
+) -> list[dict]:
+    """
+    Simulate ``days`` tutoring days for one student under ``harness_name``.
+
+    Writes one JSON object per day to
+    ``results/raw/{harness}_{student_id}_seed{seed}.jsonl`` (overwritten at start).
+    """
+    harness = get_harness(harness_name)
+    student = Student(student_record, seed=seed)
+    topics = _load_topics()
+    rag_eval = _load_rag_eval()
+    bank_index = _bank_by_id()
+    rng = random.Random(seed)
+
+    student_id = str(student_record["id"])
+    run_id = f"{harness_name}_{student_id}_seed{seed}"
+    out_path = RESULTS_RAW_DIR / f"{run_id}.jsonl"
+    RESULTS_RAW_DIR.mkdir(parents=True, exist_ok=True)
+    out_path.write_text("", encoding="utf-8")
+
+    seen_ids: list[str] = []
+    day_records: list[dict] = []
+
+    for day in range(1, days + 1):
+        harness.start_session(student.id, student.name, day)
+        weak_at_start = sorted(student.weak_topics())
+        format_failures = 0
+        llm_calls = 0
+        tokens = 0
+        quiz_results: list[dict[str, Any]] = []
+
+        # Same shuffle for every harness given seed/student/day.
+        topic_order = list(topics)
+        random.Random(f"{seed}-{student_id}-day{day}").shuffle(topic_order)
+        topic_list = "; ".join(topic_order)
+
+        plan_prompt = (
+            f"You are tutoring {student.name}. Today is day {day}. "
+            f"Plan today's practice. Choose exactly 3 topics from this list: "
+            f"{topic_list}. Reply with one line: Topics: a; b; c"
+        )
+        round1, ff, calls, toks = _choose_topics(
+            harness, plan_prompt, topic_order, 3, run_id, rng
+        )
+        format_failures += ff
+        llm_calls += calls
+        tokens += toks
+        quiz_results.extend(
+            _run_quiz_loop(
+                round1,
+                student=student,
+                harness=harness,
+                bank_index=bank_index,
+                seen_ids=seen_ids,
+            )
+        )
+
+        retry_prompt = (
+            "Based on today's results, choose exactly 2 topics to practise again "
+            f"from this list: {topic_list}. Reply with one line: Topics: a; b"
+        )
+        round2, ff, calls, toks = _choose_topics(
+            harness, retry_prompt, topic_order, 2, run_id, rng
+        )
+        format_failures += ff
+        llm_calls += calls
+        tokens += toks
+        quiz_results.extend(
+            _run_quiz_loop(
+                round2,
+                student=student,
+                harness=harness,
+                bank_index=bank_index,
+                seen_ids=seen_ids,
+            )
+        )
+
+        content_results: list[dict[str, Any]] = []
+        n_eval = len(rag_eval)
+        base = (day - 1) * 2
+        for offset in (0, 1):
+            item = rag_eval[(base + offset) % n_eval]
+            question = str(item["question"])
+            result = harness.answer(question, run_id=run_id)
+            llm_calls += int(result.get("steps", 1))
+            tokens += int(result.get("tokens", 0))
+            content_results.append(
+                {
+                    "question": question,
+                    "answer": result.get("answer", ""),
+                    "cited_pages": result.get("cited_pages", []),
+                    "retrieved": result.get("retrieved", []),
+                    "gold_pdf": item["pdf"],
+                    "gold_page": item["page"],
+                }
+            )
+
+        harness.end_session()
+        student.end_day()
+
+        record = {
+            "day": day,
+            "student_id": student.id,
+            "student_name": student.name,
+            "topic_order": topic_order,
+            "round1_topics": round1,
+            "round2_topics": round2,
+            "weak_topics_at_start": weak_at_start,
+            "quiz_results": quiz_results,
+            "content_results": content_results,
+            "format_failures": format_failures,
+            "llm_calls": llm_calls,
+            "tokens": tokens,
+            "snapshot": student.snapshot(),
+        }
+        day_records.append(record)
+        with out_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    return day_records

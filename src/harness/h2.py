@@ -59,6 +59,7 @@ class H2ToolLoop(Harness):
     def answer(self, question: str, run_id: str) -> dict[str, Any]:
         messages: list[dict[str, str]] = [
             {"role": "system", "content": _system_prompt()},
+            *self._history,
             {"role": "user", "content": question},
         ]
 

@@ -62,6 +62,18 @@ def test_parse_missing_action() -> None:
     assert "FIX:" in parsed["message"]
 
 
+def test_parse_empty_reply_is_error() -> None:
+    parsed = parse_step("")
+    assert parsed["kind"] == "error"
+    assert "Empty model reply" in parsed["message"]
+    assert "WHY:" in parsed["message"]
+    assert "FIX:" in parsed["message"]
+
+    parsed_ws = parse_step("   \n")
+    assert parsed_ws["kind"] == "error"
+    assert "Empty model reply" in parsed_ws["message"]
+
+
 def test_parse_strips_think_block() -> None:
     text = (
         "<think>internal scratchpad</think>\n"
@@ -128,6 +140,53 @@ def test_h2_search_then_final(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result["cited_pages"] == [{"pdf": "LoRA_addendum.pdf", "page": 4}]
     assert "LoRA uses low-rank updates." in result["answer"]
     assert mock_llm.call_count == 2
+
+
+def test_h2_empty_reply_then_recovery(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Empty LLM text becomes an error observation; the loop can continue."""
+    chunks = [
+        {
+            "chunk_id": "a",
+            "pdf": "notes.pdf",
+            "page": 1,
+            "score": 0.9,
+            "text": "Recovered fact.",
+        }
+    ]
+    mock_search = _patch_search(monkeypatch, chunks)
+
+    replies = [
+        ("", _usage(2)),
+        (
+            "Thought: search now\n"
+            "Action: search_notes\n"
+            'Action Input: {"query": "fact"}',
+            _usage(3),
+        ),
+        (
+            "Thought: done\n"
+            "Final Answer: Recovered fact.\n"
+            "Sources: notes.pdf p1",
+            _usage(4),
+        ),
+    ]
+    message_snapshots: list[list[dict]] = []
+    reply_iter = iter(replies)
+
+    def fake_llm(messages: list, run_id: str = "default"):
+        message_snapshots.append(list(messages))
+        return next(reply_iter)
+
+    monkeypatch.setattr("src.harness.h2.llm_with_usage", fake_llm)
+
+    result = H2ToolLoop().answer("q?", run_id="test-h2-empty")
+
+    assert mock_search.call_count == 1
+    assert result["steps"] == 3
+    assert "Recovered fact." in result["answer"]
+    assert len(message_snapshots) == 3
+    obs = message_snapshots[1][-1]["content"]
+    assert "Empty model reply" in obs
 
 
 def test_h2_unknown_tool_then_recovery(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -30,6 +30,7 @@ class H1RetrieveThenAnswer(Harness):
 
         messages = [
             {"role": "system", "content": _SYSTEM},
+            *self._history,
             {"role": "user", "content": user_content},
         ]
         text, usage = llm_with_usage(messages, run_id=run_id)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sqlite3
 import time
@@ -27,16 +28,34 @@ _RETRY_IN_MS = re.compile(
     r"(?:try again in\s+)?(\d+(?:\.\d+)?)\s*ms",
     re.IGNORECASE,
 )
+# Gemini RetryInfo: "retryDelay": "8s" (or "8.5s") in the JSON error body.
+_RETRY_DELAY_JSON = re.compile(
+    r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)\s*s"',
+    re.IGNORECASE,
+)
+_QUOTA_ID = re.compile(r'"quotaId"\s*:\s*"([^"]+)"', re.IGNORECASE)
 _REQUEST_TOO_LARGE = re.compile(r"Request too large", re.IGNORECASE)
+
+# Client-side gap between real API calls (cache hits skip this).
+MIN_INTERVAL_S: float = float(os.getenv("LLM_MIN_INTERVAL_S", "0") or 0)
+_last_api_call_at: float | None = None
+
+# Optional Gemini / OpenAI-style reasoning knob (omit from requests when unset).
+_raw_effort = os.getenv("LLM_REASONING_EFFORT")
+REASONING_EFFORT: str | None = (
+    _raw_effort.strip() if _raw_effort and _raw_effort.strip() else None
+)
 
 
 def _cache_key(messages: list[dict[str, Any]], max_tokens: int) -> str:
-    payload = {
+    payload: dict[str, Any] = {
         "model": config.MODEL,
         "temperature": config.TEMPERATURE,
         "max_tokens": max_tokens,
         "messages": messages,
     }
+    if REASONING_EFFORT:
+        payload["reasoning_effort"] = REASONING_EFFORT
     blob = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
@@ -110,7 +129,8 @@ def _parse_retry_after_value(raw: Any) -> float | None:
 
 def _retry_hint_seconds(response: requests.Response) -> float | None:
     """
-    Wait hint from Retry-After header, else body ``try again in <N>s`` / ``<N>ms``.
+    Wait hint from Retry-After header, else body
+    ``try again in <N>s`` / ``"retryDelay": "<N>s"`` / ``<N>ms``.
     Returns None when no usable hint is present.
     """
     headers = getattr(response, "headers", None)
@@ -129,6 +149,9 @@ def _retry_hint_seconds(response: requests.Response) -> float | None:
     match_s = _RETRY_IN_SEC.search(body)
     if match_s:
         return float(match_s.group(1))
+    match_delay = _RETRY_DELAY_JSON.search(body)
+    if match_delay:
+        return float(match_delay.group(1))
     match_ms = _RETRY_IN_MS.search(body)
     if match_ms:
         return float(match_ms.group(1)) / 1000.0
@@ -150,33 +173,111 @@ def _is_request_too_large(response: requests.Response) -> bool:
     return bool(_REQUEST_TOO_LARGE.search(_response_body_text(response)))
 
 
+def _daily_quota_id(response: requests.Response) -> str | None:
+    """Return a quotaId containing ``PerDay`` if present in a 429 body."""
+    body = _response_body_text(response)
+    for match in _QUOTA_ID.finditer(body):
+        quota_id = match.group(1)
+        if "PerDay" in quota_id:
+            return quota_id
+    return None
+
+
+def _throttle() -> None:
+    """Enforce ``MIN_INTERVAL_S`` between real API calls."""
+    global _last_api_call_at
+    interval = float(MIN_INTERVAL_S)
+    if interval > 0 and _last_api_call_at is not None:
+        elapsed = time.monotonic() - _last_api_call_at
+        remaining = interval - elapsed
+        if remaining > 0:
+            time.sleep(remaining)
+    _last_api_call_at = time.monotonic()
+
+
+def _usage_with_finish(
+    usage: dict[str, Any] | None,
+    finish_reason: Any,
+) -> dict[str, Any]:
+    out: dict[str, Any] = dict(usage) if isinstance(usage, dict) else {}
+    out["finish_reason"] = finish_reason
+    return out
+
+
 def _post_chat(
     messages: list[dict[str, Any]],
     max_tokens: int,
+    run_id: str = "default",
 ) -> tuple[str, dict[str, Any] | None]:
     headers = {
         "Authorization": f"Bearer {config.API_KEY}",
         "Content-Type": "application/json",
     }
-    body = {
-        "model": config.MODEL,
-        "messages": messages,
-        "temperature": config.TEMPERATURE,
-        "max_tokens": max_tokens,
-    }
     url = _endpoint()
+    current_max = max_tokens
+    length_retried = False
 
     for attempt in range(_MAX_ATTEMPTS):
+        body: dict[str, Any] = {
+            "model": config.MODEL,
+            "messages": messages,
+            "temperature": config.TEMPERATURE,
+            "max_tokens": current_max,
+        }
+        if REASONING_EFFORT:
+            body["reasoning_effort"] = REASONING_EFFORT
+
+        _throttle()
         response = requests.post(url, headers=headers, json=body, timeout=60)
         if 200 <= response.status_code < 300:
             payload = response.json()
-            text = payload["choices"][0]["message"]["content"]
-            usage = payload.get("usage")
-            return text, usage
+            choice = payload["choices"][0]
+            message = choice.get("message") or {}
+            text = message.get("content") or ""
+            if not isinstance(text, str):
+                text = str(text)
+            finish_reason = choice.get("finish_reason")
+            usage = _usage_with_finish(payload.get("usage"), finish_reason)
+
+            if text:
+                return text, usage
+
+            raw_attr = getattr(response, "text", None)
+            if isinstance(raw_attr, str) and raw_attr:
+                raw = raw_attr
+            else:
+                raw = json.dumps(payload, ensure_ascii=False)
+            trace.log(
+                run_id=run_id,
+                step="completion",
+                kind="llm_empty",
+                data={
+                    "finish_reason": finish_reason,
+                    "raw": raw[:500],
+                    "max_tokens": current_max,
+                },
+                tokens=usage,
+            )
+
+            if finish_reason == "length" and not length_retried:
+                length_retried = True
+                current_max = current_max * 2
+                continue
+
+            return "", usage
 
         # Hard failure: OTPM/request size cap — retrying will not help.
         if response.status_code == 429 and _is_request_too_large(response):
             raise _http_error(response, url)
+
+        # Hard failure: daily quota — wait until the daily reset.
+        if response.status_code == 429:
+            quota_id = _daily_quota_id(response)
+            if quota_id is not None:
+                raise RuntimeError(
+                    "Daily quota exhausted; try again after the daily reset "
+                    f"({quota_id})"
+                )
 
         if response.status_code in _RETRY_STATUS and attempt < _MAX_ATTEMPTS - 1:
             delay = _retry_delay_seconds(response, attempt)
@@ -208,8 +309,10 @@ def llm_with_usage(
         )
         return text, usage
 
-    text, usage = _post_chat(messages, max_tokens=tokens)
-    _cache_put(key, text, usage)
+    text, usage = _post_chat(messages, max_tokens=tokens, run_id=run_id)
+    # Never cache an empty reply (Gemini sometimes returns no content).
+    if text:
+        _cache_put(key, text, usage)
     trace.log(
         run_id=run_id,
         step="completion",

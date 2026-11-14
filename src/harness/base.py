@@ -54,6 +54,27 @@ class Harness:
 
     name: str = ""
 
+    def __init__(self) -> None:
+        self._history: list[dict[str, str]] = []
+        self.student_id: str | None = None
+        self.student_name: str | None = None
+        self.day: int | None = None
+
+    def start_session(self, student_id: str, student_name: str, day: int) -> None:
+        """Clear short-term history and store the active student/day ids."""
+        self._history = []
+        self.student_id = student_id
+        self.student_name = student_name
+        self.day = day
+
+    def chat(self, role: str, content: str) -> None:
+        """Append a message to the short-term session history."""
+        self._history.append({"role": role, "content": content})
+
+    def end_session(self) -> None:
+        """End the session. Default: clear short-term history."""
+        self._history = []
+
     def answer(self, question: str, run_id: str) -> dict[str, Any]:
         """
         Return:
@@ -62,5 +83,7 @@ class Harness:
           retrieved (list[{pdf, page}]),
           steps (int),
           tokens (int).
+
+        Implementations must include the current session history in the prompt.
         """
         raise NotImplementedError
