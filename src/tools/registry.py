@@ -6,6 +6,7 @@ import inspect
 from typing import Any, Callable
 
 from src.rag.search import search_notes
+from src.tools.quiz import grade_answer, make_quiz
 
 TOOLS: dict[str, dict[str, Any]] = {}
 
@@ -118,3 +119,19 @@ register(
     "Search the AI4015 course notes and return the top matching chunks.",
     {"query": "str", "k": "int"},
 )
+register(
+    "make_quiz",
+    make_quiz,
+    "Return one multiple-choice quiz question for a course topic "
+    "(id, topic, question, options only — no answer). "
+    "Pass exclude_ids to skip questions already asked.",
+    {"topic": "str", "exclude_ids": "list"},
+)
+register(
+    "grade_answer",
+    grade_answer,
+    "Grade a quiz answer by question id and chosen option index (0-3). "
+    "Returns whether the choice is correct plus explanation and source page.",
+    {"qid": "str", "chosen_idx": "int"},
+)
+

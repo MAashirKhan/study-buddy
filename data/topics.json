@@ -1,0 +1,11 @@
+[
+  {"topic": "BPE tokenization", "pdfs": ["bpe_one_pager.pdf"]},
+  {"topic": "Decoder-only transformers", "pdfs": ["decoder_only_handout.pdf"]},
+  {"topic": "Pretraining", "pdfs": ["pretraining_notes.pdf"]},
+  {"topic": "LoRA and PEFT", "pdfs": ["LoRA_addendum.pdf"]},
+  {"topic": "Contrastive learning", "pdfs": ["contrastive_learning_notes.pdf"]},
+  {"topic": "MoE and quantization", "pdfs": ["lecture5_agentic.pdf"]},
+  {"topic": "Reasoning models", "pdfs": ["topic9_advanced_reasoning.pdf", "topic13_reasoning_models_II.pdf"]},
+  {"topic": "Agent memory", "pdfs": ["topic10_memory.pdf", "topic10_addendum.pdf"]},
+  {"topic": "Harness engineering", "pdfs": ["harness_part1_fundamentals.pdf", "harness_part2_research.pdf"]}
+]

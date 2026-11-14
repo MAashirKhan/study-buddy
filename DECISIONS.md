@@ -6,3 +6,9 @@
 2026-11-02 pdfplumber x_tolerance=1.5 + drop single-char watermark lines.
   Why: glued words broke retrieval. rag_eval 7/10 -> 9/10; glued tokens now 0.08%.
   Known issue: answers inside tables (harness_part1 p5) retrieve weakly.
+2026-11-14 Switched LLM to Gemini (<model name>) via OpenAI-compatible endpoint, temperature 0.
+  Why: Groq free tier OTPM limit (1000/min) too low for experiments. All harness runs from now use Gemini only.
+2026-11-14 Quiz bank: 43 questions, 9 topics. BPE, Decoder-only, Pretraining generated with Groq qwen; rest with Gemini.
+  Validator dropped malformed JSON, truncated replies and wrong-page items.
+  Hand-check: 43/43 checked against PDF text; 5 fixed (1 wrong answer option harness_03; 3 wrong pages contrastive_03, moe_05, reasoning_03; 1 explanation agent_04).
+2026-11-14 429 handling: wait for the API's hint (Retry-After / "try again in Ns"), max 60s; never retry "Request too large".

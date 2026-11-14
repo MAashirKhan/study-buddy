@@ -113,10 +113,15 @@ def test_429_is_retried(
     isolated_paths: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(llm.time, "sleep", lambda _seconds: None)
+    sleeps: list[float] = []
+    monkeypatch.setattr(llm.time, "sleep", lambda seconds: sleeps.append(seconds))
+    limited = _fake_response(status_code=429)
+    limited.text = (
+        'Rate limit reached. Please try again in 6.5s. Need more tokens?'
+    )
     mock_post = MagicMock(
         side_effect=[
-            _fake_response(status_code=429),
+            limited,
             _fake_response(content="after-retry"),
         ]
     )
@@ -126,3 +131,27 @@ def test_429_is_retried(
 
     assert text == "after-retry"
     assert mock_post.call_count == 2
+    assert sleeps and sleeps[0] >= 6.5
+
+
+def test_max_tokens_is_part_of_cache_key(
+    isolated_paths: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_post = MagicMock(
+        side_effect=[
+            _fake_response(content="short"),
+            _fake_response(content="long"),
+        ]
+    )
+    monkeypatch.setattr(llm.requests, "post", mock_post)
+
+    messages = [{"role": "user", "content": "same"}]
+    a = llm.llm(messages, run_id="tok", max_tokens=100)
+    b = llm.llm(messages, run_id="tok", max_tokens=2000)
+
+    assert a == "short"
+    assert b == "long"
+    assert mock_post.call_count == 2
+    assert mock_post.call_args_list[0].kwargs["json"]["max_tokens"] == 100
+    assert mock_post.call_args_list[1].kwargs["json"]["max_tokens"] == 2000

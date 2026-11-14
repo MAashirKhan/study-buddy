@@ -1,0 +1,647 @@
+[
+  {
+    "id": "bpe_01",
+    "topic": "BPE tokenization",
+    "question": "According to the provided text, where does BPE sit in the spectrum of tokenization methods?",
+    "options": [
+      "Between character-level tokenization and whole-word tokenization",
+      "Below character-level tokenization",
+      "Above whole-word tokenization",
+      "Only at the character level"
+    ],
+    "correct_idx": 0,
+    "pdf": "bpe_one_pager.pdf",
+    "page": 1,
+    "explanation": "The text states that BPE 'sits between character-level tokenization... and whole-word tokenization'."
+  },
+  {
+    "id": "bpe_02",
+    "topic": "BPE tokenization",
+    "question": "What is the initial state of the vocabulary at the start of the BPE training phase?",
+    "options": [
+      "A list of common English words",
+      "Individual characters plus an end-of-word marker",
+      "Subword units derived from the corpus",
+      "Empty, to be filled by the first merge"
+    ],
+    "correct_idx": 1,
+    "pdf": "bpe_one_pager.pdf",
+    "page": 1,
+    "explanation": "The algorithm description says to 'Start with a vocabulary of individual characters (plus an end-of-word marker).'"
+  },
+  {
+    "id": "bpe_03",
+    "topic": "BPE tokenization",
+    "question": "How does BPE handle a string that the tokenizer has never seen before?",
+    "options": [
+      "It returns an error",
+      "It ignores the string",
+      "It represents it character by character if necessary",
+      "It guesses the most likely word"
+    ],
+    "correct_idx": 2,
+    "pdf": "bpe_one_pager.pdf",
+    "page": 1,
+    "explanation": "The text notes that 'any string — even one the tokenizer has never seen — can still be represented, character by character if necessary.'"
+  },
+  {
+    "id": "bpe_04",
+    "topic": "BPE tokenization",
+    "question": "What is the typical size of the resulting BPE vocabulary mentioned in the text?",
+    "options": [
+      "100–500 tokens",
+      "1K–5K tokens",
+      "32K–100K+ tokens",
+      "1M+ tokens"
+    ],
+    "correct_idx": 2,
+    "pdf": "bpe_one_pager.pdf",
+    "page": 1,
+    "explanation": "The text specifies the result is a vocabulary of a chosen size, giving '32K–100K+ tokens' as an example."
+  },
+  {
+    "id": "bpe_05",
+    "topic": "BPE tokenization",
+    "question": "Which specific example of word splitting is provided in the text for the word 'pretraining'?",
+    "options": [
+      "'pre' + 'training'",
+      "'pre' + 'train' + 'ing'",
+      "'pretrain' + 'ing'",
+      "'p' + 're' + 'training'"
+    ],
+    "correct_idx": 1,
+    "pdf": "bpe_one_pager.pdf",
+    "page": 1,
+    "explanation": "The text explicitly gives the example: 'pretraining' → 'pre' + 'train' + 'ing'."
+  },
+  {
+    "id": "decoderonly_01",
+    "topic": "Decoder-only transformers",
+    "question": "How does a decoder-only transformer handle the input and answer differently from the original 2017 encoder-decoder architecture?",
+    "options": [
+      "It uses cross-attention to allow the decoder to consult the encoder's output.",
+      "It writes the input and answer one after the other in a single sequence, using ordinary self-attention.",
+      "It processes the input and answer in two separate parallel streams that merge at the end.",
+      "It requires a separate encoder to read the input before the decoder can start writing."
+    ],
+    "correct_idx": 1,
+    "pdf": "decoder_only_handout.pdf",
+    "page": 2,
+    "explanation": "The text states that a decoder-only model has no encoder and no cross-attention. Instead, it writes the input and answer one after the other in a single sequence and lets the model read the input through ordinary self-attention."
+  },
+  {
+    "id": "decoderonly_02",
+    "topic": "Decoder-only transformers",
+    "question": "According to the 'Common Misconception' section, what happens if a model is trained without the causal mask?",
+    "options": [
+      "The model achieves near-zero training loss but gets 0% of dates right during generation because it learned to copy from the right.",
+      "The model fails to converge and has high training loss throughout the process.",
+      "The model generates answers faster but with significantly higher error rates during training.",
+      "The model cannot process the input sequence at all due to missing structural tokens."
+    ],
+    "correct_idx": 0,
+    "pdf": "decoder_only_handout.pdf",
+    "page": 4,
+    "explanation": "The chunk notes that a model trained without the causal mask reached near-zero training loss but got 0% of dates right when generating because it learned to copy the next token from the right, which is unavailable at generation time."
+  },
+  {
+    "id": "decoderonly_03",
+    "topic": "Decoder-only transformers",
+    "question": "Why is training a decoder-only transformer in a single parallel forward pass preferred over running one pass per position?",
+    "options": [
+      "It allows the model to see future tokens, which improves prediction accuracy.",
+      "It reduces the number of positions processed in non-attention layers, leveraging GPU efficiency for large matrix multiplications.",
+      "It eliminates the need for a causal mask, simplifying the architecture.",
+      "It allows the model to generate the entire answer simultaneously without sequential steps."
+    ],
+    "correct_idx": 1,
+    "pdf": "decoder_only_handout.pdf",
+    "page": 5,
+    "explanation": "The text explains that one masked pass processes about 2,000 times fewer positions in non-attention layers compared to one run per position, and GPUs are built for this kind of large matrix multiplication."
+  },
+  {
+    "id": "decoderonly_04",
+    "topic": "Decoder-only transformers",
+    "question": "In the context of instruction tuning for chatbots and agents, which tokens are graded during training?",
+    "options": [
+      "All tokens in the sequence, including system prompts and user messages.",
+      "Only the <assistant> tokens, while system prompts, user messages, and tool results are read but not graded.",
+      "Only the <user> tokens, as the model must learn to predict user intent.",
+      "Only the <system> tokens, to ensure the model follows the initial instructions."
+    ],
+    "correct_idx": 1,
+    "pdf": "decoder_only_handout.pdf",
+    "page": 7,
+    "explanation": "The chunk states that in training (instruction tuning), only the <assistant> tokens are graded, while the system prompt, user’s message, and tool result are read but not graded."
+  },
+  {
+    "id": "decoderonly_05",
+    "topic": "Decoder-only transformers",
+    "question": "What is the key difference between training and generation in a decoder-only transformer, as summarized in the 'Key Idea' section?",
+    "options": [
+      "Training is sequential because the answer is being created; generation is parallel because the whole answer is known.",
+      "Training is parallel because the whole answer is already known; generation is sequential because the answer is being created.",
+      "Training uses cross-attention; generation uses self-attention.",
+      "Training requires a separate encoder; generation uses only the decoder."
+    ],
+    "correct_idx": 1,
+    "pdf": "decoder_only_handout.pdf",
+    "page": 7,
+    "explanation": "The 'Key Idea' summary states: 'Training is parallel because the whole answer is already known; generation is sequential because the answer is being created. The causal mask makes the two consistent.'"
+  },
+  {
+    "id": "pretraining_01",
+    "topic": "Pretraining",
+    "question": "According to the worked example in the notes, how long would it take an annotator to label a 15T-token corpus if they produced one correct label per second?",
+    "options": [
+      "Approximately 4.8 × 10^5 person-years",
+      "Approximately 1.5 × 10^3 person-years",
+      "Approximately 7 × 10^2 person-years",
+      "Approximately 1.2 × 10^6 person-years"
+    ],
+    "correct_idx": 0,
+    "pdf": "pretraining_notes.pdf",
+    "page": 5,
+    "explanation": "The text states that labelling a 15T-token corpus would take 15 × 10^12 s, which is approximately 4.8 × 10^5 person-years."
+  },
+  {
+    "id": "pretraining_02",
+    "topic": "Pretraining",
+    "question": "In the context of the pre-training data curation pipeline, what is the primary purpose of deduplication?",
+    "options": [
+      "To increase the total number of tokens available for training",
+      "To remove HTML tags and navigation menus",
+      "To prevent waste of compute, discourage memorization, and improve generalization",
+      "To identify the language of each document"
+    ],
+    "correct_idx": 2,
+    "pdf": "pretraining_notes.pdf",
+    "page": 9,
+    "explanation": "The notes state that duplicates waste compute, encourage memorisation (a privacy and copyright risk), and can degrade generalisation."
+  },
+  {
+    "id": "pretraining_03",
+    "topic": "Pretraining",
+    "question": "How does a Mixture-of-Experts (MoE) model differ from a dense model in terms of compute scaling?",
+    "options": [
+      "Pre-training compute scales with total parameters",
+      "Pre-training compute scales with active parameters",
+      "Pre-training compute scales with the number of layers only",
+      "Pre-training compute is independent of parameter count"
+    ],
+    "correct_idx": 1,
+    "pdf": "pretraining_notes.pdf",
+    "page": 14,
+    "explanation": "The text explains that an MoE model separates total parameters from active parameters, and pre-training compute scales with active parameters."
+  },
+  {
+    "id": "pretraining_04",
+    "topic": "Pretraining",
+    "question": "According to the '6ND rule', what is the approximate total training compute for a dense transformer with N parameters trained on D tokens?",
+    "options": [
+      "C ≈ 2ND FLOPs",
+      "C ≈ 4ND FLOPs",
+      "C ≈ 6ND FLOPs",
+      "C ≈ 12ND FLOPs"
+    ],
+    "correct_idx": 2,
+    "pdf": "pretraining_notes.pdf",
+    "page": 14,
+    "explanation": "The formula provided is C ≈ 6ND FLOPs, derived from 2N for forward and 4N for backward pass."
+  },
+  {
+    "id": "pretraining_05",
+    "topic": "Pretraining",
+    "question": "What is the main cost associated with Tensor Parallelism (TP) as described in the distributed systems table?",
+    "options": [
+      "Memory: every GPU stores the full model and optimiser state",
+      "Frequent, latency-sensitive communication requiring fast links like NVLink",
+      "Pipeline bubbles of idle time",
+      "All-to-all token routing traffic"
+    ],
+    "correct_idx": 1,
+    "pdf": "pretraining_notes.pdf",
+    "page": 18,
+    "explanation": "The table lists the main cost for Tensor Parallelism as frequent, latency-sensitive communication that needs fast links (NVLink)."
+  },
+  {
+    "id": "lora_01",
+    "topic": "LoRA and PEFT",
+    "question": "In the LoRA matrix computation example, what are the dimensions of the frozen pretrained weight matrix W?",
+    "options": [
+      "2 × 2",
+      "4 × 4",
+      "2 × 4",
+      "4 × 2"
+    ],
+    "correct_idx": 1,
+    "pdf": "LoRA_addendum.pdf",
+    "page": 1,
+    "explanation": "Chunk 1 states that the example uses a small 4×4 weight matrix W."
+  },
+  {
+    "id": "lora_02",
+    "topic": "LoRA and PEFT",
+    "question": "During LoRA fine-tuning, which matrices are actually trained while the base weights stay frozen?",
+    "options": [
+      "Only W",
+      "Only W and W'",
+      "Only A and B",
+      "W, A, and B"
+    ],
+    "correct_idx": 2,
+    "pdf": "LoRA_addendum.pdf",
+    "page": 1,
+    "explanation": "Chunk 1 specifies that only A and B are trained while W stays frozen."
+  },
+  {
+    "id": "lora_03",
+    "topic": "LoRA and PEFT",
+    "question": "What shape is the LoRA down-projection matrix A when d = 4 and r = 2?",
+    "options": [
+      "4 × 4",
+      "2 × 2",
+      "4 × 2",
+      "2 × 4"
+    ],
+    "correct_idx": 3,
+    "pdf": "LoRA_addendum.pdf",
+    "page": 1,
+    "explanation": "Chunk 1 states that A is of shape r × d = 2 × 4."
+  },
+  {
+    "id": "lora_04",
+    "topic": "LoRA and PEFT",
+    "question": "Why is keeping the low-rank path separate and computed through the bottleneck B(Ax) each forward pass useful at inference?",
+    "options": [
+      "It reduces the base model size to zero",
+      "It is useful when swapping between multiple LoRA adapters on the same frozen base model",
+      "It eliminates all latency completely compared to merging",
+      "It allows training to happen simultaneously at inference time"
+    ],
+    "correct_idx": 1,
+    "pdf": "LoRA_addendum.pdf",
+    "page": 4,
+    "explanation": "Chunk 4 states that keeping the low-rank path separate is useful when swapping between multiple LoRA adapters on the same frozen base model."
+  },
+  {
+    "id": "lora_05",
+    "topic": "LoRA and PEFT",
+    "question": "When does the parameter savings of LoRA become significant?",
+    "options": [
+      "When r = d",
+      "When r ≫ d",
+      "When r ≪ d",
+      "When r = 0"
+    ],
+    "correct_idx": 2,
+    "pdf": "LoRA_addendum.pdf",
+    "page": 4,
+    "explanation": "Chunk 4 states that the parameter savings of LoRA only become significant when r ≪ d."
+  },
+  {
+    "id": "contrastive_01",
+    "topic": "Contrastive learning",
+    "question": "What is the pre-training method behind every large language model mentioned in the notes?",
+    "options": [
+      "Next-token prediction",
+      "InfoNCE loss optimization",
+      "Cosine similarity maximization",
+      "Contrastive text pairing"
+    ],
+    "correct_idx": 0,
+    "pdf": "contrastive_learning_notes.pdf",
+    "page": 1,
+    "explanation": "Next-token prediction is explicitly stated as the pre-training method behind every large language model."
+  },
+  {
+    "id": "contrastive_02",
+    "topic": "Contrastive learning",
+    "question": "What does cosine similarity measure?",
+    "options": [
+      "The exact Euclidean distance between two vectors",
+      "The angle between two vectors, ignoring their lengths",
+      "The magnitude and direction of the vector sum",
+      "The dot product of unnormalized lengths"
+    ],
+    "correct_idx": 1,
+    "pdf": "contrastive_learning_notes.pdf",
+    "page": 4,
+    "explanation": "Cosine similarity measures the angle between two vectors, ignoring their lengths."
+  },
+  {
+    "id": "contrastive_03",
+    "topic": "Contrastive learning",
+    "question": "In the target matrix for a contrastive training step, where are the 1s located?",
+    "options": [
+      "On the anti-diagonal",
+      "Scattered randomly across the rows",
+      "In the first column only",
+      "On the diagonal"
+    ],
+    "correct_idx": 3,
+    "pdf": "contrastive_learning_notes.pdf",
+    "page": 9,
+    "explanation": "Stacked together, the targets form a matrix with 1s on the diagonal – exactly the green diagonal of the figure."
+  },
+  {
+    "id": "contrastive_04",
+    "topic": "Contrastive learning",
+    "question": "According to the landmark models table, what were the positive pairs used for SimCLR in 2020?",
+    "options": [
+      "Two augmented views of one image",
+      "An image and its web caption",
+      "A question and a passage containing its answer",
+      "One sentence encoded twice with different dropout"
+    ],
+    "correct_idx": 0,
+    "pdf": "contrastive_learning_notes.pdf",
+    "page": 12,
+    "explanation": "SimCLR (2020) uses two augmented views of one image as positive pairs."
+  },
+  {
+    "id": "moe_01",
+    "topic": "MoE and quantization",
+    "question": "What does quantization reduce in order to drastically lower memory use and inference cost?",
+    "options": [
+      "The total number of model layers",
+      "The numeric precision used to store a model's weights",
+      "The number of active experts in an MoE model",
+      "The vocabulary size of the tokenizer"
+    ],
+    "correct_idx": 1,
+    "pdf": "lecture5_agentic.pdf",
+    "page": 1,
+    "explanation": "Quantization reduces the numeric precision used to store a model's weights (e.g., 4 bits instead of 32)."
+  },
+  {
+    "id": "moe_02",
+    "topic": "MoE and quantization",
+    "question": "How are the winning scores of the experts turned into blending weights so that they sum to 1?",
+    "options": [
+      "By using softmax",
+      "By using a linear average",
+      "By using ReLU activation",
+      "By dividing each score by the total parameter count"
+    ],
+    "correct_idx": 0,
+    "pdf": "lecture5_agentic.pdf",
+    "page": 4,
+    "explanation": "The two winning scores are turned into blending weights via softmax, so they sum to 1."
+  },
+  {
+    "id": "moe_03",
+    "topic": "MoE and quantization",
+    "question": "What do research findings suggest about what experts specialize in?",
+    "options": [
+      "Clean semantic categories like 'math' or 'code'",
+      "Human-interpretable topics mandated by the router",
+      "Surface-level patterns like punctuation and specific languages more often than clean semantic categories",
+      "They do not activate at all during training"
+    ],
+    "correct_idx": 2,
+    "pdf": "lecture5_agentic.pdf",
+    "page": 6,
+    "explanation": "Research has found some experts specialize in surface-level patterns (e.g. punctuation, specific languages) more often than clean semantic categories like 'math.'"
+  },
+  {
+    "id": "moe_04",
+    "topic": "MoE and quantization",
+    "question": "In an MoE model like Mixtral 8x7B, why is the active-parameter count larger than what a naive expert-ratio calculation suggests?",
+    "options": [
+      "Because all 8 experts are always loaded into memory simultaneously",
+      "Because of always-on components like attention layers, embeddings, and shared components that are not gated by the router",
+      "Because the router weights exceed the size of the feedforward layers",
+      "Because quantization increases the active parameter footprint"
+    ],
+    "correct_idx": 1,
+    "pdf": "lecture5_agentic.pdf",
+    "page": 11,
+    "explanation": "The gap is exactly the always-on parts: attention layers, embeddings, and shared components are not gated by the router at all."
+  },
+  {
+    "id": "moe_05",
+    "topic": "MoE and quantization",
+    "question": "Which part of a Transformer layer does Mixture-of-Experts (MoE) replace?",
+    "options": [
+      "The attention mechanism",
+      "The token embedding layer",
+      "The feedforward layer",
+      "The final output softmax layer"
+    ],
+    "correct_idx": 2,
+    "pdf": "lecture5_agentic.pdf",
+    "page": 3,
+    "explanation": "In a standard MoE model only the feedforward sub-layer is split into experts; attention is not routed."
+  },
+  {
+    "id": "reasoning_01",
+    "topic": "Reasoning models",
+    "question": "What is test-time compute defined as?",
+    "options": [
+      "Spending extra computation at answer-time such as generating longer reasoning traces or deeper search",
+      "Relying solely on a larger and more expensive model to generate answers",
+      "Using human annotators to write step-by-step solutions during inference",
+      "Training a model using supervised fine-tuning followed by reinforcement learning"
+    ],
+    "correct_idx": 0,
+    "pdf": "topic13_reasoning_models_II.pdf",
+    "page": 1,
+    "explanation": "Test-time compute refers to spending extra computation at answer-time by generating longer reasoning traces, multiple candidate answers, or deeper search."
+  },
+  {
+    "id": "reasoning_02",
+    "topic": "Reasoning models",
+    "question": "Why should a search-based reasoning model not always exploit the best-looking branch?",
+    "options": [
+      "Because exploration is illegal in search trees",
+      "Early evaluations can be misleading, and pure exploitation risks getting stuck on a locally good but globally weak path",
+      "Because exploitation takes too much memory",
+      "Because branches are always of equal quality"
+    ],
+    "correct_idx": 1,
+    "pdf": "topic13_reasoning_models_II.pdf",
+    "page": 3,
+    "explanation": "The best-looking branch so far might not actually be the best one; early evaluations can be misleading, and pure exploitation risks getting stuck."
+  },
+  {
+    "id": "reasoning_03",
+    "topic": "Reasoning models",
+    "question": "What is the reliability gap in the context of evaluating reasoning models?",
+    "options": [
+      "The difference between how fast a model generates tokens versus human speed",
+      "The gap between whether a model can solve a problem at all (e.g., Pass@k) and whether it solves it reliably every single time (Pass@1)",
+      "The discrepancy between math benchmarks and coding benchmarks",
+      "The cost difference between automatic verifiers and human annotators"
+    ],
+    "correct_idx": 1,
+    "pdf": "topic13_reasoning_models_II.pdf",
+    "page": 4,
+    "explanation": "The reliability gap is the gap between being able to solve a problem at all and solving it reliably, every time in a single interaction (Pass@1)."
+  },
+  {
+    "id": "reasoning_04",
+    "topic": "Reasoning models",
+    "question": "How is a reasoning model precisely defined in contrast to a standard LLM?",
+    "options": [
+      "It always answers questions at the exact same fixed speed.",
+      "It relies exclusively on relative ranking instead of absolute reward scoring.",
+      "It is trained to determine on its own how many reasoning steps a problem requires, spending proportionally more computation on harder problems.",
+      "It only functions as a scientific research assistant."
+    ],
+    "correct_idx": 2,
+    "pdf": "topic9_advanced_reasoning.pdf",
+    "page": 1,
+    "explanation": "A reasoning model is trained to determine, on its own, how many reasoning steps a problem requires—spending proportionally more computation on harder problems."
+  },
+  {
+    "id": "agent_01",
+    "topic": "Agent memory",
+    "question": "What techniques are centered on for episodic memory consolidation because it captures discrete events?",
+    "options": [
+      "Vector embedding and cosine similarity ranking",
+      "Event segmentation and summarization",
+      "Dynamic prompt injection and token caching",
+      "Keyword matching and index pruning"
+    ],
+    "correct_idx": 1,
+    "pdf": "topic10_addendum.pdf",
+    "page": 1,
+    "explanation": "Episodic memory captures discrete events, so its consolidation techniques center on event segmentation and summarization."
+  },
+  {
+    "id": "agent_02",
+    "topic": "Agent memory",
+    "question": "In the retrieval ranking formula, how is Recency computed?",
+    "options": [
+      "As an exponential decay e^{-lambda Delta t}",
+      "As a cosine similarity score s between the query and memory",
+      "As a static 0-10 score assigned at write time",
+      "As the ratio of token counts in the short-term buffer"
+    ],
+    "correct_idx": 0,
+    "pdf": "topic10_addendum.pdf",
+    "page": 3,
+    "explanation": "Recency is computed as an exponential decay e^{-lambda Delta t}, where Delta t is time elapsed since the memory was written."
+  },
+  {
+    "id": "agent_03",
+    "topic": "Agent memory",
+    "question": "According to the addendum, what does cosine similarity alone represent in the retrieval ranking formula?",
+    "options": [
+      "A measure of event duration",
+      "A purely semantic signal asking whether a memory's meaning resembles the current query's meaning",
+      "An exponential decay factor based on time elapsed",
+      "A write-time significance score assigned by an LLM"
+    ],
+    "correct_idx": 1,
+    "pdf": "topic10_addendum.pdf",
+    "page": 3,
+    "explanation": "Cosine similarity alone is a purely semantic signal – it only asks whether a memory’s meaning resembles the current query’s meaning."
+  },
+  {
+    "id": "agent_04",
+    "topic": "Agent memory",
+    "question": "When is consolidation typically triggered from the short-term conversation buffer to long-term memory?",
+    "options": [
+      "After every single turn continuously",
+      "At natural breakpoints such as the end of a session, end of a task, or when |C| > 0.8 L_max",
+      "Only when the vector memory store is completely empty",
+      "Whenever cosine similarity falls below zero"
+    ],
+    "correct_idx": 1,
+    "pdf": "topic10_memory.pdf",
+    "page": 3,
+    "explanation": "Consolidation runs at natural breakpoints, such as the end of a session or task, or when the context passes 80% of its limit (|C| > 0.8 L_max), not after every turn."
+  },
+  {
+    "id": "agent_05",
+    "topic": "Agent memory",
+    "question": "Which of the following is identified as a real problem when keeping everything forever instead of managing memory storage?",
+    "options": [
+      "Retrieval noise, staleness, and contradictions",
+      "Infinite token generation speeds and lack of vector embeddings",
+      "Loss of short-term buffer history due to prompt truncation",
+      "Inability to use exponential decay formulas"
+    ],
+    "correct_idx": 0,
+    "pdf": "topic10_memory.pdf",
+    "page": 5,
+    "explanation": "Three real problems are noted: retrieval noise, staleness, and contradictions."
+  },
+  {
+    "id": "harness_01",
+    "topic": "Harness engineering",
+    "question": "What are the limitations of Pattern 1 (single call) in solving questions?",
+    "options": [
+      "It fails on exact computation, outside knowledge, or strict formats.",
+      "It is too slow and expensive.",
+      "It requires a multi-turn code interpreter.",
+      "It cannot handle any text input."
+    ],
+    "correct_idx": 0,
+    "pdf": "harness_part1_fundamentals.pdf",
+    "page": 8,
+    "explanation": "Pattern 1 is fast and cheap, but it fails on exact computation, outside knowledge, or strict formats."
+  },
+  {
+    "id": "harness_02",
+    "topic": "Harness engineering",
+    "question": "In a machine-readable feature list, what are the three required parts for each feature?",
+    "options": [
+      "Behavior, Verification, and State",
+      "ID, Description, and Author",
+      "Code, Tests, and Documentation",
+      "Input, Output, and Error"
+    ],
+    "correct_idx": 0,
+    "pdf": "harness_part1_fundamentals.pdf",
+    "page": 14,
+    "explanation": "Each feature has three required parts: Behaviour, Verification, and State."
+  },
+  {
+    "id": "harness_03",
+    "topic": "Harness engineering",
+    "question": "According to the course notes on feature lists, who is allowed to mark a feature as passing?",
+    "options": [
+      "The agent",
+      "Only a successful run of the feature's verification command",
+      "The code-interpreter loop",
+      "The proposer model"
+    ],
+    "correct_idx": 1,
+    "pdf": "harness_part1_fundamentals.pdf",
+    "page": 14,
+    "explanation": "The agent is not allowed to mark a feature as passing; only a successful run of its verification command can do that."
+  },
+  {
+    "id": "harness_04",
+    "topic": "Harness engineering",
+    "question": "What are the four parts that make up an agent graph?",
+    "options": [
+      "Nodes, edges, shared state, and routing rules",
+      "Inputs, outputs, functions, and variables",
+      "Proposer, solver, harness, and report",
+      "Behavior, verification, state, and evidence"
+    ],
+    "correct_idx": 0,
+    "pdf": "harness_part1_fundamentals.pdf",
+    "page": 21,
+    "explanation": "A graph has four parts: nodes, edges, shared state, and routing rules."
+  },
+  {
+    "id": "harness_05",
+    "topic": "Harness engineering",
+    "question": "In the Harness Learning setup described in Part II Research, what is the role of the proposer model?",
+    "options": [
+      "It does the actual tasks and runs code interpreters.",
+      "Its only job is to improve harnesses by writing code edits.",
+      "It evaluates test coverage and runs pytest commands.",
+      "It updates the solver's weights using gradients."
+    ],
+    "correct_idx": 1,
+    "pdf": "harness_part2_research.pdf",
+    "page": 3,
+    "explanation": "The authors train a small model whose only job is to improve harnesses, called the proposer."
+  }
+]
