@@ -13,7 +13,14 @@ _SYSTEM = "You are a tutor for the AI4015 course. Answer briefly."
 class H0SingleCall(Harness):
     name = "h0"
 
-    def answer(self, question: str, run_id: str) -> dict[str, Any]:
+    def answer(
+        self,
+        question: str,
+        run_id: str,
+        *,
+        reply_type: str,
+    ) -> dict[str, Any]:
+        del reply_type  # H0 does not verify by reply type.
         messages = [
             {"role": "system", "content": _SYSTEM},
             *self._history,

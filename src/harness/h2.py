@@ -56,7 +56,14 @@ def _action_key(name: str, args: dict[str, Any]) -> str:
 class H2ToolLoop(Harness):
     name = "h2"
 
-    def answer(self, question: str, run_id: str) -> dict[str, Any]:
+    def answer(
+        self,
+        question: str,
+        run_id: str,
+        *,
+        reply_type: str,
+    ) -> dict[str, Any]:
+        del reply_type  # H2 does not verify by reply type.
         messages: list[dict[str, str]] = [
             {"role": "system", "content": _system_prompt()},
             *self._history,

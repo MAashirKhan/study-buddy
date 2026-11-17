@@ -85,7 +85,13 @@ class Harness:
 
         clear_session()
 
-    def answer(self, question: str, run_id: str) -> dict[str, Any]:
+    def answer(
+        self,
+        question: str,
+        run_id: str,
+        *,
+        reply_type: str,
+    ) -> dict[str, Any]:
         """
         Return:
           answer (str),
@@ -94,6 +100,9 @@ class Harness:
           steps (int),
           tokens (int).
 
-        Implementations must include the current session history in the prompt.
+        ``reply_type`` is required (plan / answer / other) from the caller —
+        never defaulted, never inferred from the reply. Only H5 verifies with
+        it. Implementations must include the current session history in the
+        prompt.
         """
         raise NotImplementedError

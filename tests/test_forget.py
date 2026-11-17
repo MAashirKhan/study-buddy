@@ -14,7 +14,7 @@ from src.harness.h4 import H4ToolLoopMemory
 from src.memory import consolidate as consolidate_mod
 from src.memory import store as store_mod
 from src.memory.forget import forget
-from src.memory.store import all_records, save
+from src.memory.store import all_records, reset, save
 
 
 @pytest.fixture(autouse=True)
@@ -122,7 +122,41 @@ def test_llm_rule_same_day_merges_below_merge_sim() -> None:
     assert stored[0]["count"] == 2
     assert stored[0]["importance"] == 7.0
     assert stored[0]["outcome"] == "wrong"
+    assert stored[0]["text"] == llm["text"]
     assert stored[0]["id"] in {rule["id"], llm["id"]}
+
+
+def test_same_day_llm_rule_kept_text_independent_of_insert_order() -> None:
+    rule_text = "Day 1: answered LoRA and PEFT wrong"
+    llm_text = "User failed a quiz on LoRA and PEFT about the 4x4 weight matrix W."
+
+    def merge_in_order(first_text: str, second_text: str) -> str:
+        reset("ali")
+        for text in (first_text, second_text):
+            is_rule = text == rule_text
+            _save(
+                text=text,
+                importance=7 if is_rule else 5,
+                created_day=1,
+                count=1,
+                outcome="wrong",
+                vec=np.array(
+                    [1.0, 0.0, 0.0] if is_rule else [0.0, 1.0, 0.0],
+                    dtype=np.float32,
+                ),
+            )
+        out = forget("ali", today=1, session_results=[])
+        assert out["merged"] == 1
+        stored = all_records("ali")
+        assert len(stored) == 1
+        assert stored[0]["outcome"] == "wrong"
+        return str(stored[0]["text"])
+
+    text_rule_first = merge_in_order(rule_text, llm_text)
+    text_llm_first = merge_in_order(llm_text, rule_text)
+    assert text_rule_first == llm_text
+    assert text_llm_first == llm_text
+    assert text_rule_first == text_llm_first
 
 
 def test_overwrite_after_two_correct_sessions() -> None:

@@ -14,6 +14,10 @@
 - Step 8b: `outcome` column (`wrong`/`correct`/`neutral`) on memories; migrate+backfill old DBs; consolidate sets it at write time; merge keeps wrong-wins; overwrite selects by outcome
 - Step 9: topic scores + review planner — src/planner.py (topic_scores in memory.sqlite, record_result, plan_review, knowledge_map); grade_answer → record_result via session bind; plan_review tool only when H4(planner=True); store.reset clears topic_scores; tests/test_planner.py
   Result: after day 1, Ali LoRA = 35, stage 0, due day 2; plan_review on day 2 returns LoRA first (weak_due). H4 demo still PASS. Tests: 95 passing.
+- Step 10: H5 verified harness — src/checker.py (uncited_source / low_evidence / bad_topics_line; MIN_RETRIEVAL_SCORE=0.30); src/harness/h5.py (verify → one retry → fallback; k≤6 guardrail; `<notes>` wrapper); flags verification/memory/forgetting/planner; registered in get_harness/run_harness/simulate/two_session_demo; tests/test_checker.py + tests/test_h5.py
+- Step 10b: `reply_type` is required keyword-only on every harness.answer (no default); two_session_demo/ask/simulate pass it explicitly; check trace records first_label + final_label
+- Step 10c: same-day LLM+rule merge always keeps the LLM text (insert order no longer matters)
+  Result: H4 and H5 recall the identical memory; both demos PASS with LoRA first; H5 plan check passes first try (no retry). Tests: 112 passing.
 ## Findings so far
 - Without long-term memory, H0/H2 morning plans ignore the student (same topics for everyone).
 - Within a session, H2 re-picks the topic answered wrong (short-term memory works).
@@ -25,17 +29,22 @@
 - Text markers for weak/wrong were fragile (LLM "User failed a quiz…" has neither word); replaced by `outcome` schema field.
 - The first decay rate (0.05) would have deleted nothing in a 7-day run, making forgetting dead code; checking constants against the run length caught it.
 - Topic scores update on every grade_answer (measurement); only planner-enabled harnesses expose plan_review to read them. LLM cannot set scores directly.
-- With one merged memory, H4's LLM listed LoRA 3rd; the code planner ranks it 1st. Prioritisation is more reliable in code than in the prompt.
+- H4's topic order depended on the memory text it recalled (rule text -> LoRA 3rd, LLM text -> LoRA 1st); the code planner ranks it 1st either way. Prioritisation is more reliable in code than in the prompt.
+- Retrieval score calibration (search_notes top-1): rag_eval in-notes min ≈ 0.42 / max ≈ 0.65; off-topic max ≈ 0.18. MIN_RETRIEVAL_SCORE = 0.30 sits in the gap.
+- A default argument hid a bug that 109 unit tests missed: plans were checked as answers, costing one extra LLM call per plan and making the model cite pages just to please the checker. Found only by reading the real run's trace.
+- Memory text depended on write order, so two harnesses saw different memories for the same mistake: a hidden confound, fixed with a deterministic rule.
 ## Next
-- Step 10: H5 = H4 + memory + forgetting + planner=True + code checker (uncited_source, low_evidence, bad_topics_line), one retry, fallback (answer -> "Not found in the notes.", plan -> plan_review); guardrails (k <= 6, max_steps 6, notes wrapped as data); flags verification/memory/forgetting/planner for ablations
+- Step 11: H3 planner-executor (one JSON plan <= 4 steps, executor runs it, no replanning, invalid steps counted; exactly 2 LLM calls per answer)
+- Step 12: metrics (summary.csv) + execution report
 ## Known issues
 - Table-heavy pages retrieve weakly (rag_eval miss: harness_part1 p5)
-- Planning replies also contain a "Sources: Not found in the notes." line (harmless; topics parse fine; H5 checker to ignore)
-- Merge keeps the rule text, so the LLM's extra detail (e.g. "4x4 weight matrix W") is lost; acceptable for now (rule text is ground truth)
+- Planning replies also contain a "Sources: Not found in the notes." line (harmless; topics parse fine; H5 checker ignores it for plan)
+- Near-topic questions not in the notes (e.g. PPO clip ratio) not yet tested against MIN_RETRIEVAL_SCORE 0.30
 - Cursor shell is blocked; tests and demos are run manually
 ## Commands
 - Tests: pytest -q
 - Reset dev memory DB (after any schema change, before demos): rm data/memory.sqlite
-- Two-session demo: python -m experiments.two_session_demo --harness h2|h4
+- Two-session demo: python -m experiments.two_session_demo --harness h2|h4|h5
 - Check scores/plan: python -c "from src.planner import plan_review; [print(r) for r in plan_review('ali', 2)]"
-- Run harness: python -m experiments.run_harness --harness h0|h1|h2|h4 --students dev --seed 1 --days 2
+- Check trace: grep -rhE '"kind": ?"check"' --include=*.jsonl . | tail -5
+- Run harness: python -m experiments.run_harness --harness h0|h1|h2|h4|h5 --students dev --seed 1 --days 2

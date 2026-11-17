@@ -90,7 +90,7 @@ def _choose_topics(
 
     Returns (topics, format_failures, llm_calls, tokens).
     """
-    result = harness.answer(prompt, run_id=run_id)
+    result = harness.answer(prompt, run_id=run_id, reply_type="plan")
     llm_calls = int(result.get("steps", 1))
     tokens = int(result.get("tokens", 0))
     parsed = parse_topics(result.get("answer", ""), valid_topics, n)
@@ -223,7 +223,7 @@ def run_student(
         for offset in (0, 1):
             item = rag_eval[(base + offset) % n_eval]
             question = str(item["question"])
-            result = harness.answer(question, run_id=run_id)
+            result = harness.answer(question, run_id=run_id, reply_type="answer")
             llm_calls += int(result.get("steps", 1))
             tokens += int(result.get("tokens", 0))
             content_results.append(
@@ -240,7 +240,7 @@ def run_student(
         harness.end_session()
         student.end_day()
 
-        if getattr(harness, "name", "") == "h4":
+        if getattr(harness, "name", "") in ("h4", "h5"):
             memory_size = len(all_records(student.id))
         else:
             memory_size = 0

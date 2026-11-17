@@ -150,11 +150,27 @@ def _should_merge(a: dict[str, Any], b: dict[str, Any]) -> bool:
 
 
 def _merge_group(records: list[dict[str, Any]]) -> dict[str, Any]:
-    """Pick keeper (newest text, then highest id); combine fields."""
+    """
+    Combine a merge component into one keeper record.
+
+    Default: newest ``created_day`` text, tie-break highest id.
+    Same-day LLM+rule pair: keep the LLM record (richer text) regardless of
+    id/write order. Outcome is still "wrong wins".
+    """
     keeper = max(
         records,
         key=lambda r: (int(r["created_day"]), str(r["id"])),
     )
+    same_day = len({int(r["created_day"]) for r in records}) == 1
+    rules = [r for r in records if _is_rule_wrong(r)]
+    llms = [r for r in records if not _is_rule_wrong(r)]
+    if same_day and rules and llms:
+        # Fairness: LLM text wins for same-day LLM+rule, insert order ignored.
+        keeper = max(
+            llms,
+            key=lambda r: (int(r["created_day"]), str(r["id"])),
+        )
+
     keeper = dict(keeper)
     keeper["importance"] = max(float(r["importance"]) for r in records)
     keeper["count"] = sum(int(r["count"]) for r in records)

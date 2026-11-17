@@ -47,7 +47,9 @@ def test_h0_single_call_mocked(monkeypatch: pytest.MonkeyPatch) -> None:
     mock_llm = MagicMock(return_value=("brief answer", usage))
     monkeypatch.setattr("src.harness.h0.llm_with_usage", mock_llm)
 
-    result = H0SingleCall().answer("What is a neuron?", run_id="test-h0")
+    result = H0SingleCall().answer(
+        "What is a neuron?", run_id="test-h0", reply_type="answer"
+    )
 
     assert result["answer"] == "brief answer"
     assert result["cited_pages"] == []
@@ -105,7 +107,9 @@ def test_h1_retrieve_then_answer_mocked(monkeypatch: pytest.MonkeyPatch) -> None
     mock_llm = MagicMock(return_value=(reply, usage))
     monkeypatch.setattr("src.harness.h1.llm_with_usage", mock_llm)
 
-    result = H1RetrieveThenAnswer().answer("What is LoRA?", run_id="test-h1")
+    result = H1RetrieveThenAnswer().answer(
+        "What is LoRA?", run_id="test-h1", reply_type="answer"
+    )
 
     mock_search.assert_called_once_with("What is LoRA?", k=4)
     mock_llm.assert_called_once()

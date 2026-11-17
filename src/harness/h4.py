@@ -86,11 +86,17 @@ class H4ToolLoopMemory(H2ToolLoop):
             f"{lines}"
         )
 
-    def answer(self, question: str, run_id: str) -> dict[str, Any]:
+    def answer(
+        self,
+        question: str,
+        run_id: str,
+        *,
+        reply_type: str,
+    ) -> dict[str, Any]:
         # H2 reads module-global _system_prompt at call time; swap in memory lines.
         saved = h2_mod._system_prompt
         h2_mod._system_prompt = self._system_prompt  # type: ignore[assignment]
         try:
-            return super().answer(question, run_id)
+            return super().answer(question, run_id, reply_type=reply_type)
         finally:
             h2_mod._system_prompt = saved

@@ -226,7 +226,7 @@ def test_h4_puts_recalled_memories_in_prompt(
 
     h = H4ToolLoopMemory()
     h.start_session("ali", "Ali", day=2)
-    result = h.answer("Plan 3 topics.", run_id="test-h4-mem")
+    result = h.answer("Plan 3 topics.", run_id="test-h4-mem", reply_type="plan")
     h.end_session()
 
     assert result["steps"] == 1

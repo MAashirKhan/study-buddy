@@ -18,7 +18,14 @@ _SYSTEM = (
 class H1RetrieveThenAnswer(Harness):
     name = "h1"
 
-    def answer(self, question: str, run_id: str) -> dict[str, Any]:
+    def answer(
+        self,
+        question: str,
+        run_id: str,
+        *,
+        reply_type: str,
+    ) -> dict[str, Any]:
+        del reply_type  # H1 does not verify by reply type.
         chunks = search_notes(question, k=4)
         retrieved = [{"pdf": c["pdf"], "page": c["page"]} for c in chunks]
 

@@ -44,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--harness",
         required=True,
-        choices=["h0", "h1", "h2", "h4"],
+        choices=["h0", "h1", "h2", "h4", "h5"],
         help="Harness name",
     )
     parser.add_argument(

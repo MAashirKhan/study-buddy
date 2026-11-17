@@ -131,7 +131,9 @@ def test_h2_search_then_final(monkeypatch: pytest.MonkeyPatch) -> None:
     mock_llm = MagicMock(side_effect=replies)
     monkeypatch.setattr("src.harness.h2.llm_with_usage", mock_llm)
 
-    result = H2ToolLoop().answer("What is LoRA?", run_id="test-h2-a")
+    result = H2ToolLoop().answer(
+        "What is LoRA?", run_id="test-h2-a", reply_type="answer"
+    )
 
     mock_search.assert_called_once_with(query="LoRA")
     assert result["steps"] == 2
@@ -179,7 +181,7 @@ def test_h2_empty_reply_then_recovery(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr("src.harness.h2.llm_with_usage", fake_llm)
 
-    result = H2ToolLoop().answer("q?", run_id="test-h2-empty")
+    result = H2ToolLoop().answer("q?", run_id="test-h2-empty", reply_type="answer")
 
     assert mock_search.call_count == 1
     assert result["steps"] == 3
@@ -231,7 +233,7 @@ def test_h2_unknown_tool_then_recovery(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr("src.harness.h2.llm_with_usage", fake_llm)
 
-    result = H2ToolLoop().answer("q?", run_id="test-h2-b")
+    result = H2ToolLoop().answer("q?", run_id="test-h2-b", reply_type="answer")
 
     assert mock_search.call_count == 1
     assert result["steps"] == 3
@@ -266,7 +268,7 @@ def test_h2_same_action_twice_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
     mock_llm = MagicMock(side_effect=replies)
     monkeypatch.setattr("src.harness.h2.llm_with_usage", mock_llm)
 
-    result = H2ToolLoop().answer("q?", run_id="test-h2-c")
+    result = H2ToolLoop().answer("q?", run_id="test-h2-c", reply_type="answer")
 
     assert mock_search.call_count == 1
     assert result["answer"] == "Stopped: repeated the same action."
@@ -289,7 +291,9 @@ def test_h2_never_finishes_stops_at_6(monkeypatch: pytest.MonkeyPatch) -> None:
     mock_llm = MagicMock(side_effect=replies)
     monkeypatch.setattr("src.harness.h2.llm_with_usage", mock_llm)
 
-    result = H2ToolLoop().answer("endless?", run_id="test-h2-d")
+    result = H2ToolLoop().answer(
+        "endless?", run_id="test-h2-d", reply_type="answer"
+    )
 
     assert mock_llm.call_count == 6
     assert mock_search.call_count == 6

@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
 
     harness = get_harness(args.harness)
     run_id = f"ask_{args.harness}"
-    result = harness.answer(args.question, run_id=run_id)
+    result = harness.answer(args.question, run_id=run_id, reply_type="answer")
 
     print(result["answer"])
     print()
