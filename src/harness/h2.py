@@ -9,7 +9,7 @@ from src import trace
 from src.harness.base import Harness, parse_pages, usage_tokens
 from src.harness.parser import parse_step
 from src.llm import llm_with_usage
-from src.tools.registry import TOOLS, tool_descriptions, validate_args
+from src.tools.registry import build_tools, tool_descriptions, validate_args
 
 _MAX_STEPS = 6
 _CHUNK_TEXT_LIMIT = 600
@@ -26,17 +26,6 @@ _STEP_FORMAT = (
     "Final Answer: <answer text>\n"
     "Sources: <pdf> p<page>; ...\n"
 )
-
-
-def _system_prompt() -> str:
-    return (
-        "You are a tutor for the AI4015 course. "
-        "Use tools to read the notes before answering.\n"
-        f"{_STEP_FORMAT}\n"
-        f"Available tools:\n{tool_descriptions()}\n\n"
-        "The Final Answer must end with a Sources: line listing only pages "
-        'seen in observations, or say "Not found in the notes."'
-    )
 
 
 def _format_search_observation(results: list[dict[str, Any]]) -> str:
@@ -56,6 +45,20 @@ def _action_key(name: str, args: dict[str, Any]) -> str:
 class H2ToolLoop(Harness):
     name = "h2"
 
+    def __init__(self) -> None:
+        super().__init__()
+        self.tools = build_tools(planner=False)
+
+    def _system_prompt(self) -> str:
+        return (
+            "You are a tutor for the AI4015 course. "
+            "Use tools to read the notes before answering.\n"
+            f"{_STEP_FORMAT}\n"
+            f"Available tools:\n{tool_descriptions(self.tools)}\n\n"
+            "The Final Answer must end with a Sources: line listing only pages "
+            'seen in observations, or say "Not found in the notes."'
+        )
+
     def answer(
         self,
         question: str,
@@ -64,8 +67,9 @@ class H2ToolLoop(Harness):
         reply_type: str,
     ) -> dict[str, Any]:
         del reply_type  # H2 does not verify by reply type.
+        tools = self.tools
         messages: list[dict[str, str]] = [
-            {"role": "system", "content": _system_prompt()},
+            {"role": "system", "content": self._system_prompt()},
             *self._history,
             {"role": "user", "content": question},
         ]
@@ -140,19 +144,19 @@ class H2ToolLoop(Harness):
                     }
                 last_action = key
 
-                if action_name not in TOOLS:
-                    known = ", ".join(sorted(TOOLS)) or "(none)"
+                if action_name not in tools:
+                    known = ", ".join(sorted(tools)) or "(none)"
                     observation = (
                         f"ERROR: Unknown tool {action_name!r}. "
                         f"WHY: the harness can only call registered tools. "
                         f"FIX: use one of: {known}."
                     )
                 else:
-                    err = validate_args(action_name, action_args)
+                    err = validate_args(action_name, action_args, tools)
                     if err is not None:
                         observation = err
                     else:
-                        result = TOOLS[action_name]["fn"](**action_args)
+                        result = tools[action_name]["fn"](**action_args)
                         if action_name == "search_notes":
                             for chunk in result:
                                 page_key = (chunk["pdf"], int(chunk["page"]))

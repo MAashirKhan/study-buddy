@@ -52,7 +52,7 @@
 - 2026-11-17 Scores written only by grade_answer through a bound session (student_id/today never come from the LLM; no tool can set a score).
   Written for every harness (measurement); only planner harnesses read them. topic_scores lives in data/memory.sqlite and is cleared by store.reset.
 - 2026-11-17 plan_review order: weak due (lowest score first) -> other due -> never seen (topics.json order) -> not due; ties by name.
-  Tool registered only when planner=True (H4 default False, unchanged; H5 turns it on).
+  Tool is per harness instance via build_tools(planner=...) (H4 default False; H5 turns it on). Never mutate a shared TOOLS for this — that leaked across harnesses.
   Check: after day 1, Ali LoRA = 35, stage 0, due day 2; plan_review day 2 puts LoRA first (weak_due).
 - 2026-11-18 H5 = H4 + planner + code checker (no LLM judge): uncited_source, low_evidence, bad_topics_line. One retry with WHAT/WHY/FIX, then fallback (answer -> "Not found in the notes.", plan -> plan_review topics).
   Flags verification/memory/forgetting/planner (all default True) for the Step 13 ablations.
@@ -64,3 +64,13 @@
 - 2026-11-18 Check trace records first_label and final_label (needed for the execution report).
 - 2026-11-18 Same-day LLM+rule merge always keeps the LLM text (richer detail), regardless of insert/id order; outcome still wrong-wins.
   Why: kept text depended on write order, so H4 got the rule text (LoRA 3rd) and H5 the LLM text (LoRA 1st) — a confound in the harness comparison. After the fix both recall the same memory and both put LoRA 1st.
+- 2026-11-18 H3 = planner-executor (P9): one PLAN call returning JSON {"steps": [...]} (MAX_PLAN_STEPS = 4), steps executed in code, one COMPOSE call. Exactly 2 LLM calls per answer, no replanning.
+  Invalid steps (unknown tool, bad args, beyond 4) are skipped and counted, never repaired by the LLM; malformed JSON = 0 steps, invalid_steps = 1; tool exceptions recorded and execution continues.
+  Same tools and short-term chat as H2; no long-term memory, no plan_review, no checker, no <notes> wrapper (keeps the comparison clean).
+  Trace kind "plan_exec": {reply_type, n_steps, invalid_steps, invalid_reasons, tools_used}.
+- 2026-11-18 Each harness instance owns its tool set via build_tools(planner=...); the global set_planner_tools was deleted.
+  Why: it mutated a shared TOOLS dict, so the last harness constructed decided for all (H5 built before H3 lost plan_review silently). A test (test_h3.py) had worked around it instead of exposing it. Covered by tests/test_tool_isolation.py.
+- 2026-11-18 Tests must not write real traces/cache: autouse conftest points TRACES_DIR and llm.CACHE_PATH at tmp_path.
+  Real paths: traces/{run_id}.jsonl and data/cache.sqlite.
+  Why: 297 test lines (traces/test-*.jsonl) sat next to real traces and would have entered Step 12 metrics; those files were deleted.
+- 2026-11-18 Cost in metrics = only kind "llm" trace lines (not cache hits). Other kinds (e.g. plan_exec) may carry a tokens field; never sum those.

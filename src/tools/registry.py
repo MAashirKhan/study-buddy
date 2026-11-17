@@ -8,6 +8,8 @@ from typing import Any, Callable
 from src.rag.search import search_notes
 from src.tools.quiz import grade_answer, make_quiz
 
+# Base catalog (no plan_review). Harnesses copy via build_tools(); never mutate
+# this for per-harness flags — that used to leak across instances.
 TOOLS: dict[str, dict[str, Any]] = {}
 
 _PLAN_REVIEW_NAME = "plan_review"
@@ -22,20 +24,18 @@ _TYPE_NAMES: dict[str, type] = {
 }
 
 
-def register(
-    name: str,
+def _tool_entry(
     fn: Callable[..., Any],
     description: str,
     args: dict[str, str],
-) -> None:
-    """Register a tool under ``name`` with schema metadata for prompts/validation."""
+) -> dict[str, Any]:
     sig = inspect.signature(fn)
     required: list[str] = []
     for arg_name in args:
         param = sig.parameters.get(arg_name)
         if param is None or param.default is inspect.Parameter.empty:
             required.append(arg_name)
-    TOOLS[name] = {
+    return {
         "fn": fn,
         "description": description,
         "args": dict(args),
@@ -43,10 +43,47 @@ def register(
     }
 
 
-def tool_descriptions() -> str:
-    """Return a prompt-ready list of every registered tool."""
+def register(
+    name: str,
+    fn: Callable[..., Any],
+    description: str,
+    args: dict[str, str],
+) -> None:
+    """Register a base tool under ``name`` with schema metadata."""
+    TOOLS[name] = _tool_entry(fn, description, args)
+
+
+def build_tools(*, planner: bool = False) -> dict[str, dict[str, Any]]:
+    """
+    Return a fresh tool dict for one harness instance.
+
+    Copies the base catalog. When ``planner`` is True, includes plan_review.
+    Scores are never set by a tool — only grade_answer updates them.
+    """
+    tools: dict[str, dict[str, Any]] = {
+        name: {
+            "fn": meta["fn"],
+            "description": meta["description"],
+            "args": dict(meta["args"]),
+            "required": list(meta["required"]),
+        }
+        for name, meta in TOOLS.items()
+    }
+    if planner:
+        from src.planner import plan_review_tool
+
+        tools[_PLAN_REVIEW_NAME] = _tool_entry(
+            plan_review_tool,
+            "Return up to n topics for review, prioritising weak/due material.",
+            {"n": "int"},
+        )
+    return tools
+
+
+def tool_descriptions(tools: dict[str, dict[str, Any]]) -> str:
+    """Return a prompt-ready list of tools from ``tools``."""
     lines: list[str] = []
-    for name, meta in TOOLS.items():
+    for name, meta in tools.items():
         arg_parts = [f"{arg}: {typ}" for arg, typ in meta["args"].items()]
         args_str = ", ".join(arg_parts)
         lines.append(f"- {name}({args_str}): {meta['description']}")
@@ -66,20 +103,24 @@ def _type_ok(value: Any, type_name: str) -> bool:
     return isinstance(value, expected)
 
 
-def validate_args(name: str, args: dict[str, Any]) -> str | None:
+def validate_args(
+    name: str,
+    args: dict[str, Any],
+    tools: dict[str, dict[str, Any]],
+) -> str | None:
     """
     Return an error message if a required arg is missing or has the wrong type.
-    Returns None when args are valid.
+    Returns None when args are valid for ``tools``.
     """
-    if name not in TOOLS:
-        known = ", ".join(sorted(TOOLS)) or "(none)"
+    if name not in tools:
+        known = ", ".join(sorted(tools)) or "(none)"
         return (
             f"ERROR: Unknown tool {name!r}. "
             f"WHY: the harness can only call registered tools. "
             f"FIX: use one of: {known}."
         )
 
-    meta = TOOLS[name]
+    meta = tools[name]
     schema: dict[str, str] = meta["args"]
     required: list[str] = meta["required"]
 
@@ -136,26 +177,3 @@ register(
     "Returns whether the choice is correct plus explanation and source page.",
     {"qid": "str", "chosen_idx": "int"},
 )
-
-
-def set_planner_tools(enabled: bool) -> None:
-    """
-    Enable or disable the plan_review tool.
-
-    Only harnesses constructed with ``planner=True`` should enable it.
-    Scores are never set by a tool — only grade_answer updates them.
-    """
-    if enabled:
-        if _PLAN_REVIEW_NAME in TOOLS:
-            return
-        from src.planner import plan_review_tool
-
-        register(
-            _PLAN_REVIEW_NAME,
-            plan_review_tool,
-            "Return up to n topics for review, prioritising weak/due material.",
-            {"n": "int"},
-        )
-    else:
-        TOOLS.pop(_PLAN_REVIEW_NAME, None)
-

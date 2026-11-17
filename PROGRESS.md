@@ -12,17 +12,21 @@
 - Step 8: forgetting — src/memory/forget.py (streak counters, merge near-duplicates + LLM/rule same-day, overwrite after OVERWRITE_SESSIONS correct, decay with DECAY_RATE 0.25); H4(forgetting=True) calls forget after consolidate; simulate logs memory_size; tests/test_forget.py
   Result: LLM+rule duplicate 2 -> 1; two-session demo still PASS.
 - Step 8b: `outcome` column (`wrong`/`correct`/`neutral`) on memories; migrate+backfill old DBs; consolidate sets it at write time; merge keeps wrong-wins; overwrite selects by outcome
-- Step 9: topic scores + review planner — src/planner.py (topic_scores in memory.sqlite, record_result, plan_review, knowledge_map); grade_answer → record_result via session bind; plan_review tool only when H4(planner=True); store.reset clears topic_scores; tests/test_planner.py
+- Step 9: topic scores + review planner — src/planner.py (topic_scores in memory.sqlite, record_result, plan_review, knowledge_map); grade_answer → record_result via session bind; plan_review tool only when planner=True; store.reset clears topic_scores; tests/test_planner.py
   Result: after day 1, Ali LoRA = 35, stage 0, due day 2; plan_review on day 2 returns LoRA first (weak_due). H4 demo still PASS. Tests: 95 passing.
 - Step 10: H5 verified harness — src/checker.py (uncited_source / low_evidence / bad_topics_line; MIN_RETRIEVAL_SCORE=0.30); src/harness/h5.py (verify → one retry → fallback; k≤6 guardrail; `<notes>` wrapper); flags verification/memory/forgetting/planner; registered in get_harness/run_harness/simulate/two_session_demo; tests/test_checker.py + tests/test_h5.py
 - Step 10b: `reply_type` is required keyword-only on every harness.answer (no default); two_session_demo/ask/simulate pass it explicitly; check trace records first_label + final_label
 - Step 10c: same-day LLM+rule merge always keeps the LLM text (insert order no longer matters)
   Result: H4 and H5 recall the identical memory; both demos PASS with LoRA first; H5 plan check passes first try (no retry). Tests: 112 passing.
+- Step 11: H3 planner-executor — src/harness/h3.py (one JSON plan ≤4 steps, code executor skips/counts invalid steps, one compose call; no replanning; no memory/plan_review/checker/notes wrapper); plan_exec trace; registered in get_harness/run_harness/simulate/two_session_demo; tests/test_h3.py
+  Result: two-session demo h3 FAIL as expected (0 memories, default topics); h5 still PASS.
+- Step 11b: per-instance tools via `build_tools(planner=...)` (deleted global `set_planner_tools`); autouse conftest redirects `traces/` + `data/cache.sqlite` to tmp_path; tests/test_tool_isolation.py; old traces/test-*.jsonl deleted
+  Result: test-trace count unchanged after pytest (no leaks). Tests: 123 passing.
 ## Findings so far
-- Without long-term memory, H0/H2 morning plans ignore the student (same topics for everyone).
+- Without long-term memory, H0/H2/H3 morning plans ignore the student (same topics for everyone).
 - Within a session, H2 re-picks the topic answered wrong (short-term memory works).
-- H2 costs ~8-11x the tokens of H0.
-- Two-session test: H2 FAIL (0 memories, default topics on day 2); H4 PASS (LoRA chosen on day 2). Same model and prompt; only the harness changed.
+- H2 costs ~8-11x the tokens of H0. H3 is fixed at 2 LLM calls per answer.
+- Two-session test: H2 and H3 FAIL (0 memories, default topics on day 2); H4 and H5 PASS (LoRA chosen on day 2). Same model and prompt; only the harness changed.
 - Rule-based wrong-answer memories keep H4 useful even when consolidate LLM JSON is bad.
 - One mistake produced two memories (LLM + rule-based): cosine ≈ 0.52 (< MERGE_SIM 0.85), so same-day LLM+rule merge is required; pure similarity merge would miss them.
 - `recall` already updates `last_used_day` (confirmed; left unchanged).
@@ -33,9 +37,13 @@
 - Retrieval score calibration (search_notes top-1): rag_eval in-notes min ≈ 0.42 / max ≈ 0.65; off-topic max ≈ 0.18. MIN_RETRIEVAL_SCORE = 0.30 sits in the gap.
 - A default argument hid a bug that 109 unit tests missed: plans were checked as answers, costing one extra LLM call per plan and making the model cite pages just to please the checker. Found only by reading the real run's trace.
 - Memory text depended on write order, so two harnesses saw different memories for the same mistake: a hidden confound, fixed with a deterministic rule.
+- H3 planned the day-2 review with 0 tool steps and returned default topics: without long-term memory, planning ahead adds no information.
+- A module-level tool toggle meant the last harness constructed decided tools for all harnesses (H5 could silently lose plan_review); a test had papered over it. Shared mutable state is a harness-comparison hazard.
+- Unit tests had written 297 trace lines into traces/ next to real runs; Step 12 metrics would have counted them.
 ## Next
-- Step 11: H3 planner-executor (one JSON plan <= 4 steps, executor runs it, no replanning, invalid steps counted; exactly 2 LLM calls per answer)
-- Step 12: metrics (summary.csv) + execution report
+- Step 12: metrics (summary.csv, summary_by_harness.csv) + execution report with failure labels (Saif)
+- Smoke test: every harness, 1 student, 1 day, then metrics
+- Thu 19: dev runs — 6 harnesses x 3 dev students x 7 days x seed 1 (both keys)
 ## Known issues
 - Table-heavy pages retrieve weakly (rag_eval miss: harness_part1 p5)
 - Planning replies also contain a "Sources: Not found in the notes." line (harmless; topics parse fine; H5 checker ignores it for plan)
@@ -44,7 +52,8 @@
 ## Commands
 - Tests: pytest -q
 - Reset dev memory DB (after any schema change, before demos): rm data/memory.sqlite
-- Two-session demo: python -m experiments.two_session_demo --harness h2|h4|h5
+- Two-session demo: python -m experiments.two_session_demo --harness h2|h3|h4|h5
 - Check scores/plan: python -c "from src.planner import plan_review; [print(r) for r in plan_review('ali', 2)]"
-- Check trace: grep -rhE '"kind": ?"check"' --include=*.jsonl . | tail -5
-- Run harness: python -m experiments.run_harness --harness h0|h1|h2|h4|h5 --students dev --seed 1 --days 2
+- Check trace: grep -rhE '"kind": ?"(check|plan_exec)"' --include=*.jsonl . | tail -5
+- Check no test traces leaked (must be 0): grep -rhE '"run_id": ?"test-' --include=*.jsonl . | wc -l
+- Run harness: python -m experiments.run_harness --harness h0|h1|h2|h3|h4|h5 --students dev --seed 1 --days 2

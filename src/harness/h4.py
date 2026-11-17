@@ -5,12 +5,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
-import src.harness.h2 as h2_mod
 from src.harness.h2 import H2ToolLoop
-from src.harness.h2 import _system_prompt as h2_system_prompt
 from src.memory.consolidate import consolidate
 from src.memory.forget import forget
 from src.memory.store import recall
+from src.tools.registry import build_tools
 
 _QUIZ_RESULT = re.compile(
     r"Quiz result:\s*topic=(.+?),\s*correct=(True|False)\b",
@@ -44,10 +43,8 @@ class H4ToolLoopMemory(H2ToolLoop):
         self.forgetting = bool(forgetting)
         self.planner = bool(planner)
         self._memory_lines: list[str] = []
-        # plan_review is registered only for planner-enabled harnesses.
-        from src.tools.registry import set_planner_tools
-
-        set_planner_tools(self.planner)
+        # Own tool set — plan_review only when planner=True for this instance.
+        self.tools = build_tools(planner=self.planner)
 
     def start_session(self, student_id: str, student_name: str, day: int) -> None:
         super().start_session(student_id, student_name, day)
@@ -76,7 +73,7 @@ class H4ToolLoopMemory(H2ToolLoop):
         clear_session()
 
     def _system_prompt(self) -> str:
-        base = h2_system_prompt()
+        base = H2ToolLoop._system_prompt(self)
         if not self._memory_lines:
             return base
         lines = "\n".join(self._memory_lines)
@@ -85,18 +82,3 @@ class H4ToolLoopMemory(H2ToolLoop):
             "Known about this student (from earlier sessions):\n"
             f"{lines}"
         )
-
-    def answer(
-        self,
-        question: str,
-        run_id: str,
-        *,
-        reply_type: str,
-    ) -> dict[str, Any]:
-        # H2 reads module-global _system_prompt at call time; swap in memory lines.
-        saved = h2_mod._system_prompt
-        h2_mod._system_prompt = self._system_prompt  # type: ignore[assignment]
-        try:
-            return super().answer(question, run_id, reply_type=reply_type)
-        finally:
-            h2_mod._system_prompt = saved

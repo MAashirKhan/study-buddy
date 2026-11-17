@@ -20,7 +20,7 @@ from src.planner import (
 )
 from src.tools import quiz as quiz_mod
 from src.tools.quiz import grade_answer
-from src.tools.registry import TOOLS, set_planner_tools
+from src.tools.registry import TOOLS
 
 
 TOPIC = "LoRA and PEFT"
@@ -50,17 +50,13 @@ FAKE_BANK = [
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     db = tmp_path / "memory.sqlite"
     store_mod.set_db_path(db)
-    traces = tmp_path / "traces"
-    monkeypatch.setattr("src.trace.TRACES_DIR", traces)
     monkeypatch.setattr("src.planner.TOPICS_PATH", Path("data/topics.json"))
     quiz_mod.set_bank(FAKE_BANK)
     clear_session()
-    set_planner_tools(False)
     try:
         yield
     finally:
         clear_session()
-        set_planner_tools(False)
         quiz_mod.reset()
         store_mod.set_db_path(Path("data/memory.sqlite"))
 
@@ -176,15 +172,19 @@ def test_knowledge_map_all_nine_with_weak_flags() -> None:
 
 def test_plan_review_tool_registry_gated_by_planner_flag() -> None:
     assert "plan_review" not in TOOLS
-    H4ToolLoopMemory(planner=False)
+    h_off = H4ToolLoopMemory(planner=False)
+    assert "plan_review" not in h_off.tools
     assert "plan_review" not in TOOLS
 
-    H4ToolLoopMemory(planner=True)
-    assert "plan_review" in TOOLS
-    assert TOOLS["plan_review"]["args"] == {"n": "int"}
+    h_on = H4ToolLoopMemory(planner=True)
+    assert "plan_review" in h_on.tools
+    assert h_on.tools["plan_review"]["args"] == {"n": "int"}
+    # Base catalog stays clean; other instances are unaffected.
+    assert "plan_review" not in TOOLS
+    assert "plan_review" not in h_off.tools
 
     H4ToolLoopMemory(planner=False)
-    assert "plan_review" not in TOOLS
+    assert "plan_review" in h_on.tools
 
 
 def test_grade_answer_updates_score_nothing_else_does() -> None:
@@ -208,7 +208,7 @@ def test_grade_answer_updates_score_nothing_else_does() -> None:
     assert "set_score" not in TOOLS
 
     # plan_review reads scores but does not change them.
-    set_planner_tools(True)
+    h = H4ToolLoopMemory(planner=True)
     score_before = get_topic_state("ali", TOPIC)["score"]
-    TOOLS["plan_review"]["fn"](n=3)
+    h.tools["plan_review"]["fn"](n=3)
     assert get_topic_state("ali", TOPIC)["score"] == score_before

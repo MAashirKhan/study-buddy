@@ -4,6 +4,7 @@ Usage:
   python experiments/two_session_demo.py --harness h4
   python experiments/two_session_demo.py --harness h5
   python experiments/two_session_demo.py --harness h2
+  python experiments/two_session_demo.py --harness h3
 """
 
 from __future__ import annotations
@@ -51,7 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--harness",
         required=True,
-        choices=["h2", "h4", "h5"],
+        choices=["h2", "h3", "h4", "h5"],
         help="Harness name",
     )
     args = parser.parse_args(argv)

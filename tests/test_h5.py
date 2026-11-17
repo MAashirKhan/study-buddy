@@ -17,7 +17,6 @@ from src.memory import consolidate as consolidate_mod
 from src.memory import store as store_mod
 from src.planner import record_result
 from src.tools import registry
-from src.tools.registry import TOOLS, set_planner_tools
 
 
 @pytest.fixture(autouse=True)
@@ -31,13 +30,9 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         )
     )
     monkeypatch.setattr(consolidate_mod, "TOPICS_PATH", Path("data/topics.json"))
-    traces = tmp_path / "traces"
-    monkeypatch.setattr("src.trace.TRACES_DIR", traces)
-    set_planner_tools(False)
     try:
-        yield traces
+        yield tmp_path / "traces"
     finally:
-        set_planner_tools(False)
         store_mod.reset_module()
         store_mod.set_db_path(Path("data/memory.sqlite"))
 
@@ -79,7 +74,7 @@ def _read_traces(traces_dir: Path, run_id: str) -> list[dict[str, Any]]:
 def test_get_harness_h5() -> None:
     h = get_harness("h5")
     assert isinstance(h, H5Verified)
-    assert "plan_review" in TOOLS
+    assert "plan_review" in h.tools
 
 
 def test_answer_requires_reply_type() -> None:
@@ -293,9 +288,8 @@ def test_flag_ablations_disable_features(monkeypatch: pytest.MonkeyPatch) -> Non
         MagicMock(side_effect=[_final(NOT_FOUND)]),
     )
 
-    set_planner_tools(True)
     h = H5Verified(planner=False, memory=False, forgetting=False, verification=False)
-    assert "plan_review" not in TOOLS
+    assert "plan_review" not in h.tools
 
     h.start_session("ali", "Ali", day=1)
     mock_recall.assert_not_called()

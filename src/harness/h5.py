@@ -16,7 +16,7 @@ from src.memory.consolidate import consolidate
 from src.memory.forget import forget
 from src.memory.store import recall
 from src.planner import clear_session, get_session, plan_review
-from src.tools.registry import TOOLS, tool_descriptions, validate_args
+from src.tools.registry import tool_descriptions, validate_args
 
 _MAX_SEARCH_K = 6
 
@@ -115,7 +115,7 @@ class H5Verified(H4ToolLoopMemory):
             "You are a tutor for the AI4015 course. "
             "Use tools to read the notes before answering.\n"
             f"{_STEP_FORMAT}\n"
-            f"Available tools:\n{tool_descriptions()}\n\n"
+            f"Available tools:\n{tool_descriptions(self.tools)}\n\n"
             "The Final Answer must end with a Sources: line listing only pages "
             'seen in observations, or say "Not found in the notes."'
         )
@@ -308,8 +308,9 @@ class H5Verified(H4ToolLoopMemory):
                     }
                 last_action = key
 
-                if action_name not in TOOLS:
-                    known = ", ".join(sorted(TOOLS)) or "(none)"
+                tools = self.tools
+                if action_name not in tools:
+                    known = ", ".join(sorted(tools)) or "(none)"
                     observation = (
                         f"ERROR: Unknown tool {action_name!r}. "
                         f"WHY: the harness can only call registered tools. "
@@ -336,11 +337,11 @@ class H5Verified(H4ToolLoopMemory):
                             action_args = dict(action_args)
                             action_args["k"] = _MAX_SEARCH_K
 
-                    err = validate_args(action_name, action_args)
+                    err = validate_args(action_name, action_args, tools)
                     if err is not None:
                         observation = err
                     else:
-                        result = TOOLS[action_name]["fn"](**action_args)
+                        result = tools[action_name]["fn"](**action_args)
                         if action_name == "search_notes":
                             for chunk in result:
                                 page_key = (chunk["pdf"], int(chunk["page"]))
