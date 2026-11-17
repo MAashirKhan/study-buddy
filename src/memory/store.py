@@ -94,6 +94,22 @@ def _ensure_outcome_column(conn: sqlite3.Connection) -> None:
         )
 
 
+def _ensure_topic_scores_table(conn: sqlite3.Connection) -> None:
+    """Planner scores live in the same DB so runs/seeds reset together."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS topic_scores ("
+        "  student_id TEXT NOT NULL,"
+        "  topic TEXT NOT NULL,"
+        "  score INTEGER NOT NULL,"
+        "  stage INTEGER NOT NULL,"
+        "  next_review_day INTEGER NOT NULL,"
+        "  last_seen_day INTEGER,"
+        "  last_stage_day INTEGER,"
+        "  PRIMARY KEY (student_id, topic)"
+        ")"
+    )
+
+
 def _connect() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
@@ -113,6 +129,7 @@ def _connect() -> sqlite3.Connection:
         ")"
     )
     _ensure_outcome_column(conn)
+    _ensure_topic_scores_table(conn)
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_memories_student "
         "ON memories(student_id)"
@@ -290,6 +307,11 @@ def reset(student_id: str) -> None:
             "DELETE FROM topic_correct_streak WHERE student_id = ?",
             (str(student_id),),
         )
+        _ensure_topic_scores_table(conn)
+        conn.execute(
+            "DELETE FROM topic_scores WHERE student_id = ?",
+            (str(student_id),),
+        )
         conn.commit()
 
 
@@ -306,4 +328,6 @@ def reset_all() -> None:
             ")"
         )
         conn.execute("DELETE FROM topic_correct_streak")
+        _ensure_topic_scores_table(conn)
+        conn.execute("DELETE FROM topic_scores")
         conn.commit()

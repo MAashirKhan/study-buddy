@@ -66,6 +66,10 @@ class Harness:
         self.student_id = student_id
         self.student_name = student_name
         self.day = day
+        # Bind for grade_answer → record_result (scores; LLM never sets them).
+        from src.planner import set_session
+
+        set_session(student_id, day)
 
     def chat(self, role: str, content: str) -> None:
         """Append a message to the short-term session history."""
@@ -74,6 +78,12 @@ class Harness:
     def end_session(self) -> None:
         """End the session. Default: clear short-term history."""
         self._history = []
+        self.student_id = None
+        self.student_name = None
+        self.day = None
+        from src.planner import clear_session
+
+        clear_session()
 
     def answer(self, question: str, run_id: str) -> dict[str, Any]:
         """

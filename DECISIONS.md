@@ -6,7 +6,7 @@
 2026-11-02 pdfplumber x_tolerance=1.5 + drop single-char watermark lines.
   Why: glued words broke retrieval. rag_eval 7/10 -> 9/10; glued tokens now 0.08%.
   Known issue: answers inside tables (harness_part1 p5) retrieve weakly.
-2026-11-14 Switched LLM to Gemini (<model name>) via OpenAI-compatible endpoint, temperature 0.
+2026-11-14 Switched LLM to Gemini 3.5 Flash Lite via OpenAI-compatible endpoint, temperature 0.
   Why: Groq free tier OTPM limit (1000/min) too low for experiments. All harness runs from now use Gemini only.
 2026-11-14 Quiz bank: 43 questions, 9 topics. BPE, Decoder-only, Pretraining generated with Groq qwen; rest with Gemini.
   Validator dropped malformed JSON, truncated replies and wrong-page items.
@@ -25,3 +25,32 @@
 2026-11-15 Memory score = 1.0*cosine + 0.5*exp(-0.05*days) + 0.3*importance/10, top-4 recall.
   Consolidation = LLM JSON (validated) + rule-based episodic record per wrong answer (backup if LLM output is bad).
 2026-11-15 Two-session test: H2 FAIL (no memory), H4 PASS (LoRA chosen on day 2). Same model, same prompt; only the harness changed.
+2026-11-17 Forgetting (src/memory/forget.py), called from H4.end_session right after consolidate; no LLM.
+  Order: update correct-session streaks -> (a) merge -> (b) overwrite stale -> (c) decay. Logged as trace kind "forget".
+  H4(forgetting=True) flag; forgetting=False skips it (for the ablation).
+2026-11-17 Decay: delete if age >= 3 days and 0.5*exp(-0.25*(today - last_used_day)) + 0.3*importance/10 < 0.30.
+  Why 0.25 (not 0.05): with 0.05 nothing decays inside a 7-day simulation (importance 5 needs ~24 days), so forgetting would be dead code and the ablation would show no effect.
+  With 0.25: importance 3 decays after ~4 unused days, importance 5 after ~5, importance 8+ survives the week.
+  Note: recall scoring still uses exp(-0.05*days); the two rates are separate on purpose (recall ranking vs deletion).
+  Recall already updates last_used_day, so memories in use do not decay.
+2026-11-17 Merge: same student/type/topic with cosine > 0.85, OR same day where one record is rule-based and one LLM-based.
+  Why: the real LLM+rule pair for one mistake had cosine 0.516 (MiniLM), so similarity alone never merged it.
+  Kept record: newest text, max importance, summed count, max last_used_day; outcome "wrong" wins.
+  Result: LLM+rule duplicate 2 -> 1 in the two-session demo.
+2026-11-17 Memory records have an outcome field (wrong | correct | neutral), set at write time without LLM:
+  rule wrong-answer -> wrong; LLM consolidation -> from that topic's quiz results today; "now answers X correctly" -> correct.
+  Why: text markers failed on LLM phrasing ("User failed a quiz on LoRA..." has neither "wrong" nor "weak").
+  Old DBs: column added on connect, backfilled from text markers (only place markers remain).
+2026-11-17 Overwrite: if a topic's outcome=="wrong" records exist and the topic was answered fully correct in >= 2 sessions since the last wrong answer,
+  replace them with one semantic record "now answers {topic} correctly (was weak before)", importance 5.
+  A session with any wrong answer on the topic resets the streak to 0. Streak table lives in the same DB as memory.
+2026-11-17 simulate.py records memory_size per day (0 for harnesses without memory).
+2026-11-17 Topic scores (src/planner.py): START 50, +10 correct, -15 wrong, clip 0-100, weak if < 50.
+  Why: one wrong -> 35, one right -> 45 (still weak), two rights -> 55. Leaving "weak" needs 2 correct answers, consistent with the 2-session overwrite rule.
+2026-11-17 Review stages: gaps 1/3/7 days; wrong -> stage 0, due tomorrow; stage advances at most once per topic per day.
+  Why: two right answers in one session must not skip a review gap.
+2026-11-17 Scores written only by grade_answer through a bound session (student_id/today never come from the LLM; no tool can set a score).
+  Written for every harness (measurement); only planner harnesses read them. topic_scores lives in data/memory.sqlite and is cleared by store.reset.
+2026-11-17 plan_review order: weak due (lowest score first) -> other due -> never seen (topics.json order) -> not due; ties by name.
+  Tool registered only when planner=True (H4 default False, unchanged; H5 turns it on).
+  Check: after day 1, Ali LoRA = 35, stage 0, due day 2; plan_review day 2 puts LoRA first (weak_due), while H4's LLM listed it 3rd.

@@ -10,6 +10,8 @@ from src.tools.quiz import grade_answer, make_quiz
 
 TOOLS: dict[str, dict[str, Any]] = {}
 
+_PLAN_REVIEW_NAME = "plan_review"
+
 _TYPE_NAMES: dict[str, type] = {
     "str": str,
     "int": int,
@@ -134,4 +136,26 @@ register(
     "Returns whether the choice is correct plus explanation and source page.",
     {"qid": "str", "chosen_idx": "int"},
 )
+
+
+def set_planner_tools(enabled: bool) -> None:
+    """
+    Enable or disable the plan_review tool.
+
+    Only harnesses constructed with ``planner=True`` should enable it.
+    Scores are never set by a tool — only grade_answer updates them.
+    """
+    if enabled:
+        if _PLAN_REVIEW_NAME in TOOLS:
+            return
+        from src.planner import plan_review_tool
+
+        register(
+            _PLAN_REVIEW_NAME,
+            plan_review_tool,
+            "Return up to n topics for review, prioritising weak/due material.",
+            {"n": "int"},
+        )
+    else:
+        TOOLS.pop(_PLAN_REVIEW_NAME, None)
 

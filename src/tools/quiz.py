@@ -147,6 +147,9 @@ def grade_answer(qid: str, chosen_idx: int) -> dict[str, Any]:
     """
     Grade a quiz answer by code (never by LLM).
     Returns correctness plus the ground-truth fields from the bank.
+
+    When a planner session is bound, also updates topic scores via
+    ``record_result`` (the only path that may change scores).
     """
     if type(chosen_idx) is not int or not (0 <= chosen_idx <= 3):
         return {
@@ -169,12 +172,23 @@ def grade_answer(qid: str, chosen_idx: int) -> dict[str, Any]:
         }
 
     correct_idx = int(item["correct_idx"])
-    return {
+    correct = chosen_idx == correct_idx
+    result = {
         "qid": qid,
         "topic": item["topic"],
-        "correct": chosen_idx == correct_idx,
+        "correct": correct,
         "correct_idx": correct_idx,
         "explanation": item["explanation"],
         "pdf": item["pdf"],
         "page": item["page"],
     }
+
+    # Scores are measurement for every harness; only planner-enabled
+    # harnesses read them. Session ids come from bind, never from the LLM.
+    from src.planner import get_session, record_result
+
+    student_id, today = get_session()
+    if student_id is not None and today is not None:
+        record_result(student_id, str(item["topic"]), bool(correct), int(today))
+
+    return result

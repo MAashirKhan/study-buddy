@@ -39,10 +39,15 @@ class H4ToolLoopMemory(H2ToolLoop):
 
     name = "h4"
 
-    def __init__(self, forgetting: bool = True) -> None:
+    def __init__(self, forgetting: bool = True, planner: bool = False) -> None:
         super().__init__()
         self.forgetting = bool(forgetting)
+        self.planner = bool(planner)
         self._memory_lines: list[str] = []
+        # plan_review is registered only for planner-enabled harnesses.
+        from src.tools.registry import set_planner_tools
+
+        set_planner_tools(self.planner)
 
     def start_session(self, student_id: str, student_name: str, day: int) -> None:
         super().start_session(student_id, student_name, day)
@@ -66,6 +71,9 @@ class H4ToolLoopMemory(H2ToolLoop):
                 )
         self._history = []
         self._memory_lines = []
+        from src.planner import clear_session
+
+        clear_session()
 
     def _system_prompt(self) -> str:
         base = h2_system_prompt()
