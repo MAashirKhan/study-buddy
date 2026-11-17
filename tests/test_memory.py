@@ -167,6 +167,10 @@ def test_consolidate_drops_invalid_keeps_wrong_answers(
     assert "strong at pretraining" not in texts
     assert not any("BPE" in t and "wrong" in t for t in texts)
 
+    by_text = {r["text"]: r for r in saved}
+    assert by_text["Day 3: answered LoRA and PEFT wrong"]["outcome"] == "wrong"
+    assert by_text["weak on LoRA"]["outcome"] == "wrong"
+
     stored = all_records("ali")
     assert len(stored) == 2
 

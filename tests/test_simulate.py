@@ -75,6 +75,7 @@ REQUIRED_DAY_FIELDS = {
     "format_failures",
     "llm_calls",
     "tokens",
+    "memory_size",
     "snapshot",
 }
 
@@ -156,6 +157,7 @@ def test_run_student_two_days_jsonl(
             assert "gold_pdf" in cr
             assert "gold_page" in cr
         assert "weak" in row["snapshot"]
+        assert row["memory_size"] == 0  # h0 has no long-term memory
         assert days[i]["day"] == row["day"]
 
     # Harness must never see correct_idx in any LLM prompt.

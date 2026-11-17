@@ -85,6 +85,44 @@ def _wrong_topics_from_messages(
     return topics
 
 
+def _session_results_from_messages(
+    session_messages: list[dict[str, str]],
+) -> list[dict[str, Any]]:
+    results: list[dict[str, Any]] = []
+    for msg in session_messages:
+        content = msg.get("content") or ""
+        for match in _QUIZ_RESULT.finditer(content):
+            results.append(
+                {
+                    "topic": match.group(1).strip(),
+                    "correct": match.group(2).lower() == "true",
+                }
+            )
+    return results
+
+
+def _outcome_for_topic(
+    topic: str,
+    session_results: list[dict[str, Any]],
+) -> str:
+    """
+    Derive outcome from today's quiz results (no LLM).
+
+    wrong if any answer for the topic was wrong; correct if all were correct;
+    otherwise neutral (including topics with no answers today).
+    """
+    answers = [
+        bool(row["correct"])
+        for row in session_results
+        if str(row["topic"]) == topic
+    ]
+    if not answers:
+        return "neutral"
+    if any(not c for c in answers):
+        return "wrong"
+    return "correct"
+
+
 def consolidate(
     student_id: str,
     session_messages: list[dict[str, str]],
@@ -98,6 +136,7 @@ def consolidate(
     in a trace line.
     """
     valid_topics = _load_topics()
+    session_results = _session_results_from_messages(session_messages)
     saved: list[dict[str, Any]] = []
 
     for topic in _wrong_topics_from_messages(session_messages):
@@ -111,6 +150,7 @@ def consolidate(
                 "created_day": today,
                 "last_used_day": today,
                 "count": 0,
+                "outcome": "wrong",
             }
         )
         saved.append(rec)
@@ -159,6 +199,7 @@ def consolidate(
                 "created_day": today,
                 "last_used_day": today,
                 "count": 0,
+                "outcome": _outcome_for_topic(valid["topic"], session_results),
             }
         )
         saved.append(rec)

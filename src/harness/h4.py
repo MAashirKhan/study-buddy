@@ -2,13 +2,36 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import src.harness.h2 as h2_mod
 from src.harness.h2 import H2ToolLoop
 from src.harness.h2 import _system_prompt as h2_system_prompt
 from src.memory.consolidate import consolidate
+from src.memory.forget import forget
 from src.memory.store import recall
+
+_QUIZ_RESULT = re.compile(
+    r"Quiz result:\s*topic=(.+?),\s*correct=(True|False)\b",
+    re.IGNORECASE,
+)
+
+
+def _session_results_from_history(
+    history: list[dict[str, str]],
+) -> list[dict[str, Any]]:
+    results: list[dict[str, Any]] = []
+    for msg in history:
+        content = msg.get("content") or ""
+        for match in _QUIZ_RESULT.finditer(content):
+            results.append(
+                {
+                    "topic": match.group(1).strip(),
+                    "correct": match.group(2).lower() == "true",
+                }
+            )
+    return results
 
 
 class H4ToolLoopMemory(H2ToolLoop):
@@ -16,8 +39,9 @@ class H4ToolLoopMemory(H2ToolLoop):
 
     name = "h4"
 
-    def __init__(self) -> None:
+    def __init__(self, forgetting: bool = True) -> None:
         super().__init__()
+        self.forgetting = bool(forgetting)
         self._memory_lines: list[str] = []
 
     def start_session(self, student_id: str, student_name: str, day: int) -> None:
@@ -32,7 +56,14 @@ class H4ToolLoopMemory(H2ToolLoop):
 
     def end_session(self) -> None:
         if self.student_id is not None and self.day is not None:
-            consolidate(self.student_id, list(self._history), int(self.day))
+            history = list(self._history)
+            consolidate(self.student_id, history, int(self.day))
+            if self.forgetting:
+                forget(
+                    self.student_id,
+                    int(self.day),
+                    _session_results_from_history(history),
+                )
         self._history = []
         self._memory_lines = []
 

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from src.harness import get_harness
+from src.memory.store import all_records
 from src.students import Student
 from src.tools import quiz as quiz_mod
 from src.tools.quiz import grade_answer, make_quiz
@@ -239,6 +240,11 @@ def run_student(
         harness.end_session()
         student.end_day()
 
+        if getattr(harness, "name", "") == "h4":
+            memory_size = len(all_records(student.id))
+        else:
+            memory_size = 0
+
         record = {
             "day": day,
             "student_id": student.id,
@@ -252,6 +258,7 @@ def run_student(
             "format_failures": format_failures,
             "llm_calls": llm_calls,
             "tokens": tokens,
+            "memory_size": memory_size,
             "snapshot": student.snapshot(),
         }
         day_records.append(record)
