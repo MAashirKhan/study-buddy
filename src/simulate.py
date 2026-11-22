@@ -162,7 +162,7 @@ def run_student(
     ``results/raw/{harness}_{ablation}_{student_id}_seed{seed}.jsonl``
     (overwritten at start). Same ``run_id`` is used for ``traces/``.
     """
-    harness = get_harness(harness_name)
+    harness = get_harness(harness_name, ablation=ablation)
     student = Student(student_record, seed=seed)
     topics = _load_topics()
     rag_eval = _load_rag_eval()

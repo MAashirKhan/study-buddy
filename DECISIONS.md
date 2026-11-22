@@ -60,6 +60,8 @@
   Check: after day 1, Ali LoRA = 35, stage 0, due day 2; plan_review day 2 puts LoRA first (weak_due).
 - 2026-11-23 plan_review order (diagnostic #1): weak_due → new (topics.json) → other due → not due.
   Why: non-weak due (scores 45–70) were crowding out never-seen scripted weak topics (Agent memory / LoRA stayed "new").
+- 2026-11-23 H5 ablations via `--ablation`: base (all on); verification|memory|forgetting|planner turns that one flag off.
+  Non-base only with `--harness h5`. `get_harness(..., ablation=)` / `run_student` build H5 accordingly; run_id embeds the name (`h5_memory_ali_seed1`).
 - 2026-11-18 H5 = H4 + planner + code checker (no LLM judge): uncited_source, low_evidence, bad_topics_line. One retry with WHAT/WHY/FIX, then fallback (answer -> "Not found in the notes.", plan -> plan_review topics).
   Flags verification/memory/forgetting/planner (all default True) for the Step 13 ablations.
 - 2026-11-18 MIN_RETRIEVAL_SCORE = 0.30. rag_eval top-1 scores 0.42–0.65 (min 0.4203); off-topic (Peru, sourdough, FIFA) max 0.1768. No search this turn = score 0.

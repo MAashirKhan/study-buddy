@@ -49,9 +49,10 @@
 - Step 12c: `run_harness` resume — skip students with complete raw JSONL (`skip (complete)`); incomplete restart day 1; `--force` reruns all
 - Step 12d: metrics smoke fixes — cost counts all llm lines + `api_calls_per_day`; citation basename/case/page norm; `bad_topics_line` from day-line format_failures; H3 JSON extract; H1/H2 Sources prompt; `experiments/inspect_run.py`
 - Diagnostic #1: `plan_review` order weak_due → new → other due → not due (stop non-weak due from blocking never-seen weak topics)
+- Ablation path: `--ablation` → H5 flags via `get_harness`/`run_student`; tests in `tests/test_ablation.py`
 ## Next
-- Re-run metrics on smoke raw/traces; re-smoke H1 after Sources prompt fix
-- Thu 19: dev runs — 6 harnesses x 3 dev students x 7 days x seed 1 (both keys)
+- Final / held-out runs with ablations as needed
+- Re-smoke H1 after Sources prompt fix if not already done
 ## Known issues
 - Table-heavy pages retrieve weakly (rag_eval miss: harness_part1 p5)
 - Planning replies also contain a "Sources: Not found in the notes." line (harmless; topics parse fine; H5 checker ignores it for plan)

@@ -4,6 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from src.harness.ablation import (
+    KNOWN_ABLATIONS,
+    h5_flags_for_ablation,
+    validate_harness_ablation,
+)
 from src.harness.base import Harness, parse_pages
 from src.harness.h0 import H0SingleCall
 from src.harness.h1 import H1RetrieveThenAnswer
@@ -23,14 +28,20 @@ _HARNESSES: dict[str, type[Harness]] = {
 }
 
 
-def get_harness(name: str) -> Harness:
-    """Return an instance of the named harness (e.g. ``\"h0\"``, ``\"h1\"``)."""
+def get_harness(name: str, *, ablation: str = "base") -> Harness:
+    """
+    Return an instance of the named harness.
+
+    ``ablation`` maps to H5 constructor flags (see ``h5_flags_for_ablation``).
+    Non-``base`` ablations require harness ``h5``.
+    """
     key = name.strip().lower()
+    flags = validate_harness_ablation(key, ablation)
     if key == "h5":
         # Lazy import avoids checker ↔ harness circular import at package load.
         from src.harness.h5 import H5Verified
 
-        return H5Verified()
+        return H5Verified(**flags)
     try:
         cls = _HARNESSES[key]
     except KeyError as exc:
@@ -55,6 +66,9 @@ __all__ = [
     "H3PlannerExecutor",
     "H4ToolLoopMemory",
     "H5Verified",
+    "KNOWN_ABLATIONS",
     "get_harness",
+    "h5_flags_for_ablation",
     "parse_pages",
+    "validate_harness_ablation",
 ]

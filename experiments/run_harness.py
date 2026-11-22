@@ -11,6 +11,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from src.harness.ablation import KNOWN_ABLATIONS, validate_harness_ablation
 from src.simulate import RESULTS_RAW_DIR, make_run_id, run_student
 from src.students import load_students
 
@@ -77,7 +78,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--ablation",
         default="base",
-        help="Ablation slot in run_id (default base)",
+        choices=list(KNOWN_ABLATIONS),
+        help=(
+            "H5 ablation / run_id slot (default base). "
+            "verification|memory|forgetting|planner turn that flag off; "
+            "non-base requires --harness h5"
+        ),
     )
     parser.add_argument(
         "--force",
@@ -85,6 +91,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Rerun every student even if raw JSONL already has all days",
     )
     args = parser.parse_args(argv)
+
+    try:
+        validate_harness_ablation(args.harness, args.ablation)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
     records = load_students(args.students)
     for record in records:
