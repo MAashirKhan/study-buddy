@@ -11,6 +11,7 @@ from src.harness.h4 import H4ToolLoopMemory
 from src.memory import store as store_mod
 from src.planner import (
     START_SCORE,
+    WEAK_THRESHOLD,
     clear_session,
     get_topic_state,
     knowledge_map,
@@ -120,19 +121,15 @@ def test_plan_review_priority_and_deterministic() -> None:
 
     # Weak due: score 35, due today.
     record_result("ali", TOPIC, correct=False, today=1)
-    # Force due today (next_review was 2); bump calendar to day 2.
     # Not-due strong topic: raise score and push review into the future.
     record_result("ali", OTHER, correct=True, today=1)
-    # OTHER is stage 1, next_review_day=2. Make it not-due by answering on day 2
-    # so next_review becomes 2+3=5, then plan on day 2... still due on day 2.
-    # Push further: correct on day 2 → next=5; plan on day 3 → not due.
+    # OTHER is stage 1, next_review_day=2. Correct on day 2 → next=5 (fill on day 2).
     record_result("ali", OTHER, correct=True, today=2)
 
     today = 2
     # TOPIC wrong on day 1 → next_review=2, score=35 → weak_due on day 2.
-    # NEWISH never seen → new.
-    # OTHER next_review=5 → fill on day 2? Wait day=2, OTHER next=5 → fill.
-    # Actually plan on day 2: OTHER next_review after day-2 correct is 5 → fill.
+    # NEWISH never seen → new (before fill).
+    # OTHER next_review=5 → fill on day 2.
 
     planned = plan_review("ali", today=today, n=3)
     assert len(planned) == 3
@@ -144,7 +141,7 @@ def test_plan_review_priority_and_deterministic() -> None:
     assert planned[1]["topic"] == topic_names[0]
     assert planned[2]["reason"] == "new"
 
-    # Weak due before new; new before not-due fill.
+    # weak_due → new → fill (no non-weak due in this setup).
     reasons = [p["reason"] for p in plan_review("ali", today=today, n=9)]
     assert reasons.index("weak_due") < reasons.index("new")
     assert "fill" in reasons
@@ -152,6 +149,32 @@ def test_plan_review_priority_and_deterministic() -> None:
 
     # Deterministic across calls.
     assert plan_review("ali", today=today, n=3) == planned
+
+
+def test_plan_review_new_before_nonweak_due_weak_still_first() -> None:
+    """Never-seen ranks above due with score >= WEAK_THRESHOLD; weak_due first."""
+    # Weak due tomorrow: wrong on day 1 → score 35, next_review=2.
+    record_result("ali", TOPIC, correct=False, today=1)
+    # Non-weak due tomorrow: one correct → score 60 (>= WEAK_THRESHOLD), next_review=2.
+    record_result("ali", OTHER, correct=True, today=1)
+    assert get_topic_state("ali", OTHER)["score"] >= WEAK_THRESHOLD
+    assert get_topic_state("ali", OTHER)["next_review_day"] == 2
+
+    today = 2
+    planned = plan_review("ali", today=today, n=9)
+    assert planned[0]["topic"] == TOPIC
+    assert planned[0]["reason"] == "weak_due"
+
+    reasons = [p["reason"] for p in planned]
+    assert "new" in reasons and "due" in reasons
+    assert reasons.index("new") < reasons.index("due")
+
+    due_row = next(p for p in planned if p["reason"] == "due")
+    assert due_row["topic"] == OTHER
+    assert due_row["score"] >= WEAK_THRESHOLD
+
+    new_row = next(p for p in planned if p["reason"] == "new")
+    assert new_row["topic"] == NEWISH  # first never-seen in topics.json
 
 
 def test_knowledge_map_all_nine_with_weak_flags() -> None:

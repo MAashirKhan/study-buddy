@@ -192,8 +192,8 @@ def plan_review(
     """
     Pick up to ``n`` topics for review.
 
-    Order: weak due → other due → never-seen (topics.json order) → not-due.
-    Within a bucket, lowest score first; ties broken by topic name.
+    Order: weak due → never-seen (topics.json order) → other due → not-due.
+    Within score buckets, lowest score first; ties broken by topic name.
     """
     if n <= 0:
         return []
@@ -227,13 +227,15 @@ def plan_review(
     # never-seen keep data/topics.json order
     fill.sort(key=by_score_then_name)
 
+    # Exploration before non-weak due: avoids locking onto a few due topics
+    # while scripted weak topics stay "new" and untested.
     ordered: list[tuple[dict[str, Any], str]] = []
     for item in weak_due:
         ordered.append((item, "weak_due"))
-    for item in due:
-        ordered.append((item, "due"))
     for item in new:
         ordered.append((item, "new"))
+    for item in due:
+        ordered.append((item, "due"))
     for item in fill:
         ordered.append((item, "fill"))
 
