@@ -40,9 +40,17 @@
 - H3 planned the day-2 review with 0 tool steps and returned default topics: without long-term memory, planning ahead adds no information.
 - A module-level tool toggle meant the last harness constructed decided tools for all harnesses (H5 could silently lose plan_review); a test had papered over it. Shared mutable state is a harness-comparison hazard.
 - Unit tests had written 297 trace lines into traces/ next to real runs; Step 12 metrics would have counted them.
+- Step 12: metrics — `src/metrics.py` + `experiments/metrics.py` + `tests/test_metrics.py`
+  Day lines: `results/raw/`; traces: `traces/`; CLI: `python -m experiments.metrics --raw results/raw --traces traces --out results`
+  run_id = `{harness}_{ablation}_{student}_seed{seed}` (ablation default `base`); `host` on each day line (not in run_id).
+  H4/H5 log `kind=recall` at session start. Duplicate run_id / multi-host day lines raise.
+  Outputs: summary.csv, summary_by_harness.csv, execution_report.md
+- Step 12b: LLM retries 503/5xx + connection/timeout (4 attempts, 10/30/60s, `llm_retry` traces); `run_student` resets per-student memory/streaks/scores at start
+- Step 12c: `run_harness` resume — skip students with complete raw JSONL (`skip (complete)`); incomplete restart day 1; `--force` reruns all
+- Step 12d: metrics smoke fixes — cost counts all llm lines + `api_calls_per_day`; citation basename/case/page norm; `bad_topics_line` from day-line format_failures; H3 JSON extract; H1/H2 Sources prompt; `experiments/inspect_run.py`
+- Diagnostic #1: `plan_review` order weak_due → new → other due → not due (stop non-weak due from blocking never-seen weak topics)
 ## Next
-- Step 12: metrics (summary.csv, summary_by_harness.csv) + execution report with failure labels (Saif)
-- Smoke test: every harness, 1 student, 1 day, then metrics
+- Re-run metrics on smoke raw/traces; re-smoke H1 after Sources prompt fix
 - Thu 19: dev runs — 6 harnesses x 3 dev students x 7 days x seed 1 (both keys)
 ## Known issues
 - Table-heavy pages retrieve weakly (rag_eval miss: harness_part1 p5)
@@ -57,3 +65,4 @@
 - Check trace: grep -rhE '"kind": ?"(check|plan_exec)"' --include=*.jsonl . | tail -5
 - Check no test traces leaked (must be 0): grep -rhE '"run_id": ?"test-' --include=*.jsonl . | wc -l
 - Run harness: python -m experiments.run_harness --harness h0|h1|h2|h3|h4|h5 --students dev --seed 1 --days 2
+- Metrics: python -m experiments.metrics --raw results/raw --traces traces --out results

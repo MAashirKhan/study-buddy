@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import random
+import socket
 from pathlib import Path
 from typing import Any
 
+from src import trace
 from src.harness import get_harness
 from src.memory.store import all_records
+from src.memory.store import reset as reset_student_memory
 from src.students import Student
 from src.tools import quiz as quiz_mod
 from src.tools.quiz import grade_answer, make_quiz
@@ -16,6 +19,16 @@ from src.tools.quiz import grade_answer, make_quiz
 TOPICS_PATH: Path = Path("data/topics.json")
 RAG_EVAL_PATH: Path = Path("data/rag_eval.json")
 RESULTS_RAW_DIR: Path = Path("results/raw")
+
+
+def make_run_id(
+    harness_name: str,
+    student_id: str,
+    seed: int,
+    ablation: str = "base",
+) -> str:
+    """Stable run id: ``{harness}_{ablation}_{student}_seed{seed}``."""
+    return f"{harness_name}_{ablation}_{student_id}_seed{seed}"
 
 
 def parse_topics(text: str, valid_topics: list[str], n: int) -> list[str] | None:
@@ -140,12 +153,14 @@ def run_student(
     student_record: dict[str, Any],
     days: int = 7,
     seed: int = 1,
+    ablation: str = "base",
 ) -> list[dict]:
     """
     Simulate ``days`` tutoring days for one student under ``harness_name``.
 
     Writes one JSON object per day to
-    ``results/raw/{harness}_{student_id}_seed{seed}.jsonl`` (overwritten at start).
+    ``results/raw/{harness}_{ablation}_{student_id}_seed{seed}.jsonl``
+    (overwritten at start). Same ``run_id`` is used for ``traces/``.
     """
     harness = get_harness(harness_name)
     student = Student(student_record, seed=seed)
@@ -153,18 +168,25 @@ def run_student(
     rag_eval = _load_rag_eval()
     bank_index = _bank_by_id()
     rng = random.Random(seed)
+    host = socket.gethostname()
 
     student_id = str(student_record["id"])
-    run_id = f"{harness_name}_{student_id}_seed{seed}"
+    # H4/H5 share data/memory.sqlite — clear this student's memories, streaks,
+    # and topic_scores so a later harness never sees an earlier run's state.
+    reset_student_memory(student_id)
+    run_id = make_run_id(harness_name, student_id, seed, ablation=ablation)
     out_path = RESULTS_RAW_DIR / f"{run_id}.jsonl"
     RESULTS_RAW_DIR.mkdir(parents=True, exist_ok=True)
     out_path.write_text("", encoding="utf-8")
+    # Fresh trace file for this run (append-only during the days).
+    trace.TRACES_DIR.mkdir(parents=True, exist_ok=True)
+    (trace.TRACES_DIR / f"{run_id}.jsonl").write_text("", encoding="utf-8")
 
     seen_ids: list[str] = []
     day_records: list[dict] = []
 
     for day in range(1, days + 1):
-        harness.start_session(student.id, student.name, day)
+        harness.start_session(student.id, student.name, day, run_id=run_id)
         weak_at_start = sorted(student.weak_topics())
         format_failures = 0
         llm_calls = 0
@@ -249,6 +271,11 @@ def run_student(
             "day": day,
             "student_id": student.id,
             "student_name": student.name,
+            "host": host,
+            "run_id": run_id,
+            "harness": harness_name,
+            "ablation": ablation,
+            "seed": seed,
             "topic_order": topic_order,
             "round1_topics": round1,
             "round2_topics": round2,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from src import trace
@@ -12,6 +13,52 @@ from src.llm import llm_with_usage
 from src.tools.registry import build_tools, tool_descriptions, validate_args
 
 MAX_PLAN_STEPS = 4
+
+_FENCE_BLOCK = re.compile(
+    r"```(?:json)?\s*\r?\n?(.*?)\r?\n?```",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def extract_first_json_object(text: str) -> str | None:
+    """
+    Return the first top-level JSON object substring, or None.
+
+    Strips optional ``` / ```json fences, then brace-matches from the first
+    ``{`` (ignores braces inside strings). Trailing junk after the object is
+    discarded.
+    """
+    raw = str(text).strip()
+    if not raw:
+        return None
+    fence = _FENCE_BLOCK.search(raw)
+    if fence is not None:
+        raw = fence.group(1).strip()
+    start = raw.find("{")
+    if start < 0:
+        return None
+    depth = 0
+    in_str = False
+    esc = False
+    for i in range(start, len(raw)):
+        ch = raw[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return raw[start : i + 1]
+    return None
 
 
 def _plan_system_prompt(tools: dict[str, dict[str, Any]]) -> str:
@@ -45,6 +92,26 @@ def _compose_system_prompt(reply_type: str) -> str:
     )
 
 
+def _loads_plan_payload(text: str) -> dict[str, Any] | None:
+    """Parse plan JSON; tolerate fences / surrounding text via first object."""
+    candidates: list[str] = []
+    stripped = str(text).strip()
+    if stripped:
+        candidates.append(stripped)
+    extracted = extract_first_json_object(text)
+    if extracted is not None and extracted not in candidates:
+        candidates.append(extracted)
+
+    for candidate in candidates:
+        try:
+            data = json.loads(candidate)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(data, dict) and "steps" in data:
+            return data
+    return None
+
+
 def _parse_plan(
     text: str,
 ) -> tuple[list[Any], int, list[str]]:
@@ -55,12 +122,8 @@ def _parse_plan(
     Malformed JSON -> ([], 1, ["malformed_json"]).
     Extra steps beyond MAX_PLAN_STEPS are truncated and counted as invalid.
     """
-    try:
-        data = json.loads(str(text).strip())
-    except (json.JSONDecodeError, TypeError):
-        return [], 1, ["malformed_json"]
-
-    if not isinstance(data, dict) or "steps" not in data:
+    data = _loads_plan_payload(text)
+    if data is None:
         return [], 1, ["malformed_json"]
 
     raw = data["steps"]
@@ -217,6 +280,8 @@ class H3PlannerExecutor(Harness):
                 "invalid_steps": invalid_steps,
                 "invalid_reasons": invalid_reasons,
                 "tools_used": tools_used,
+                # Keep raw planner text for debugging malformed_json / fences.
+                "plan_text": str(plan_text)[:2000],
             },
             tokens={
                 "prompt_tokens": 0,

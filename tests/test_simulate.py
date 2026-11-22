@@ -7,8 +7,13 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
 
+from src.memory import forget as forget_mod
+from src.memory import store as store_mod
+from src.memory.store import all_records, save
+from src.planner import record_result
 from src.simulate import parse_topics, run_student
 from src.tools import quiz as quiz_mod
 
@@ -66,6 +71,11 @@ REQUIRED_DAY_FIELDS = {
     "day",
     "student_id",
     "student_name",
+    "host",
+    "run_id",
+    "harness",
+    "ablation",
+    "seed",
     "topic_order",
     "round1_topics",
     "round2_topics",
@@ -131,7 +141,7 @@ def test_run_student_two_days_jsonl(
     days = run_student("h0", record, days=2, seed=1)
     assert len(days) == 2
 
-    out_path = raw_dir / "h0_ali_seed1.jsonl"
+    out_path = raw_dir / "h0_base_ali_seed1.jsonl"
     assert out_path.is_file()
     lines = [ln for ln in out_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     assert len(lines) == 2
@@ -142,6 +152,12 @@ def test_run_student_two_days_jsonl(
         assert row["day"] == i + 1
         assert row["student_id"] == "ali"
         assert row["student_name"] == "Ali"
+        assert row["run_id"] == "h0_base_ali_seed1"
+        assert row["harness"] == "h0"
+        assert row["ablation"] == "base"
+        assert row["seed"] == 1
+        assert isinstance(row["host"], str) and row["host"]
+
         assert len(row["round1_topics"]) == 3
         assert len(row["round2_topics"]) == 2
         assert isinstance(row["topic_order"], list)
@@ -197,3 +213,113 @@ def test_topic_order_identical_across_harnesses(
     assert days_h0[1]["topic_order"] == days_h1[1]["topic_order"]
     assert days_h0[0]["topic_order"] != days_h0[1]["topic_order"]
     assert days_h1[0]["topic_order"] != days_h1[1]["topic_order"]
+
+
+def test_run_student_resets_memory_streaks_and_scores(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """H4/H5 share memory.sqlite — each run must start with a clean student."""
+    db = tmp_path / "memory.sqlite"
+    store_mod.set_db_path(db)
+    store_mod.set_encoder(
+        lambda _t: np.array([1.0, 0.0, 0.0], dtype=np.float32)
+    )
+    monkeypatch.setattr("src.simulate.RESULTS_RAW_DIR", tmp_path / "raw")
+    monkeypatch.setattr("src.trace.TRACES_DIR", tmp_path / "traces")
+    mock_llm = MagicMock(side_effect=_llm_side_effect)
+    monkeypatch.setattr("src.harness.h0.llm_with_usage", mock_llm)
+    monkeypatch.setattr("src.rag.search.search_notes", MagicMock(return_value=[]))
+
+    topic = "LoRA and PEFT"
+    save(
+        {
+            "student_id": "ali",
+            "type": "episodic",
+            "topic": topic,
+            "text": "Day 1: answered LoRA and PEFT wrong",
+            "importance": 7,
+            "created_day": 1,
+            "last_used_day": 1,
+            "count": 0,
+            "vec": np.array([1.0, 0.0, 0.0], dtype=np.float32),
+            "outcome": "wrong",
+        }
+    )
+    # Leave sara's row alone — reset is per-student.
+    save(
+        {
+            "student_id": "sara",
+            "type": "episodic",
+            "topic": topic,
+            "text": "Day 1: answered LoRA and PEFT wrong",
+            "importance": 7,
+            "created_day": 1,
+            "last_used_day": 1,
+            "count": 0,
+            "vec": np.array([1.0, 0.0, 0.0], dtype=np.float32),
+            "outcome": "wrong",
+        }
+    )
+    record_result("ali", topic, correct=False, today=1)
+    with store_mod._connect() as conn:
+        forget_mod._set_streak(conn, "ali", topic, 2)
+        conn.commit()
+
+    assert all_records("ali")
+    with store_mod._connect() as conn:
+        assert forget_mod._get_streak(conn, "ali", topic) == 2
+        score_row = conn.execute(
+            "SELECT score FROM topic_scores WHERE student_id = ? AND topic = ?",
+            ("ali", topic),
+        ).fetchone()
+    assert score_row is not None
+
+    cleared: dict[str, Any] = {}
+
+    real_reset = store_mod.reset
+
+    def _tracking_reset(student_id: str) -> None:
+        real_reset(student_id)
+        with store_mod._connect() as conn:
+            cleared["memories"] = conn.execute(
+                "SELECT COUNT(*) FROM memories WHERE student_id = ?",
+                (student_id,),
+            ).fetchone()[0]
+            cleared["streaks"] = conn.execute(
+                "SELECT COUNT(*) FROM topic_correct_streak WHERE student_id = ?",
+                (student_id,),
+            ).fetchone()[0]
+            cleared["scores"] = conn.execute(
+                "SELECT COUNT(*) FROM topic_scores WHERE student_id = ?",
+                (student_id,),
+            ).fetchone()[0]
+            cleared["sara_left"] = conn.execute(
+                "SELECT COUNT(*) FROM memories WHERE student_id = ?",
+                ("sara",),
+            ).fetchone()[0]
+
+    monkeypatch.setattr("src.simulate.reset_student_memory", _tracking_reset)
+
+    record = {
+        "id": "ali",
+        "name": "Ali",
+        "split": "dev",
+        "weak": ["LoRA and PEFT", "Agent memory", "BPE tokenization"],
+        "learn_rate": 0.4,
+        "forget_rate": 0.1,
+    }
+    run_student("h0", record, days=1, seed=1)
+
+    assert cleared == {
+        "memories": 0,
+        "streaks": 0,
+        "scores": 0,
+        "sara_left": 1,
+    }
+    # h0 never writes long-term memory, so ali stays empty after the run.
+    assert all_records("ali") == []
+    assert all_records("sara")  # other student untouched
+
+    store_mod.reset_module()
+    store_mod.set_db_path(Path("data/memory.sqlite"))

@@ -2,16 +2,35 @@
 
 Usage:
   python experiments/run_harness.py --harness h0 --students dev --seed 1 --days 7
+  python experiments/run_harness.py ... --force   # ignore existing raw files
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
-from src.memory.store import reset as reset_memory
-from src.simulate import run_student
+from src.simulate import RESULTS_RAW_DIR, make_run_id, run_student
 from src.students import load_students
+
+
+def count_raw_days(raw_dir: Path, run_id: str) -> int:
+    """Count non-empty JSONL lines in ``raw_dir/{run_id}.jsonl`` (0 if missing)."""
+    path = raw_dir / f"{run_id}.jsonl"
+    if not path.is_file():
+        return 0
+    n = 0
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                n += 1
+    return n
+
+
+def is_run_complete(raw_dir: Path, run_id: str, days: int) -> bool:
+    """True when the raw file already has exactly ``days`` day lines."""
+    return count_raw_days(raw_dir, run_id) >= int(days)
 
 
 def _summarize(days: list[dict]) -> str:
@@ -55,20 +74,46 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--seed", type=int, default=1, help="RNG seed (default 1)")
     parser.add_argument("--days", type=int, default=7, help="Days to simulate (default 7)")
+    parser.add_argument(
+        "--ablation",
+        default="base",
+        help="Ablation slot in run_id (default base)",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Rerun every student even if raw JSONL already has all days",
+    )
     args = parser.parse_args(argv)
 
     records = load_students(args.students)
     for record in records:
-        # Independent runs: clear this student's long-term memory first.
-        reset_memory(str(record["id"]))
+        student_id = str(record["id"])
+        run_id = make_run_id(
+            args.harness,
+            student_id,
+            args.seed,
+            ablation=args.ablation,
+        )
+        label = (
+            f"{args.harness} {args.ablation} {student_id} seed={args.seed}"
+        )
+
+        if not args.force and is_run_complete(RESULTS_RAW_DIR, run_id, args.days):
+            print(f"{label}: skip (complete)")
+            continue
+
+        # Incomplete or --force: run_student resets memory/scores and
+        # overwrites the raw file from day 1.
         days = run_student(
             args.harness,
             record,
             days=args.days,
             seed=args.seed,
+            ablation=args.ablation,
         )
         summary = _summarize(days)
-        print(f"{args.harness} {record['id']} seed={args.seed}: {summary}")
+        print(f"{label}: {summary}")
     return 0
 
 

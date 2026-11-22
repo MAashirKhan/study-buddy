@@ -9,7 +9,7 @@ from src import trace
 from src.checker import NOT_FOUND, check
 from src.harness.base import Harness, parse_pages, usage_tokens
 from src.harness.h2 import _MAX_STEPS, _CHUNK_TEXT_LIMIT, _STEP_FORMAT, _action_key
-from src.harness.h4 import H4ToolLoopMemory, _session_results_from_history
+from src.harness.h4 import H4ToolLoopMemory, _session_results_from_history, log_recall
 from src.harness.parser import parse_step
 from src.llm import llm_with_usage
 from src.memory.consolidate import consolidate
@@ -83,17 +83,33 @@ class H5Verified(H4ToolLoopMemory):
         self.verification = bool(verification)
         self.memory = bool(memory)
 
-    def start_session(self, student_id: str, student_name: str, day: int) -> None:
-        Harness.start_session(self, student_id, student_name, day)
+    def start_session(
+        self,
+        student_id: str,
+        student_name: str,
+        day: int,
+        *,
+        run_id: str | None = None,
+    ) -> None:
+        Harness.start_session(self, student_id, student_name, day, run_id=run_id)
         self._memory_lines = []
+        k = 4
+        recalled: list[dict[str, Any]] = []
         if self.memory:
             recalled = recall(
                 student_id,
                 "weak topics and recent mistakes",
                 today=day,
-                k=4,
+                k=k,
             )
             self._memory_lines = [str(rec["text"]) for rec in recalled]
+            log_recall(
+                self.run_id,
+                student_id=student_id,
+                day=day,
+                recalled=recalled,
+                k=k,
+            )
 
     def end_session(self) -> None:
         if self.student_id is not None and self.day is not None:
@@ -108,6 +124,7 @@ class H5Verified(H4ToolLoopMemory):
                 )
         self._history = []
         self._memory_lines = []
+        self.run_id = None
         clear_session()
 
     def _system_prompt(self) -> str:

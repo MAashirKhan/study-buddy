@@ -209,6 +209,81 @@ def test_h3_malformed_json_zero_steps_still_composes(
     assert data["tools_used"] == []
 
 
+def test_h3_plan_json_in_fences_is_valid(monkeypatch: pytest.MonkeyPatch) -> None:
+    chunks = [
+        {
+            "chunk_id": "a",
+            "pdf": "LoRA_addendum.pdf",
+            "page": 4,
+            "score": 0.9,
+            "text": "LoRA text",
+        }
+    ]
+    mock_search = _patch_search(monkeypatch, chunks)
+    plan = (
+        "Here is my plan:\n"
+        "```json\n"
+        + _plan_json(
+            [{"tool": "search_notes", "args": {"query": "LoRA", "k": 2}}]
+        )
+        + "\n```\n"
+        "Hope that helps."
+    )
+    mock_llm = MagicMock(
+        side_effect=[
+            (plan, _usage(3)),
+            (_compose("LoRA fact.\nSources: LoRA_addendum.pdf p4"), _usage(4)),
+        ]
+    )
+    monkeypatch.setattr("src.harness.h3.llm_with_usage", mock_llm)
+
+    logged: list[dict] = []
+    monkeypatch.setattr(
+        "src.harness.h3.trace.log",
+        lambda **kwargs: logged.append(kwargs),
+    )
+
+    result = H3PlannerExecutor().answer(
+        "What is LoRA?", run_id="test-h3-fence", reply_type="answer"
+    )
+    assert mock_search.call_count == 1
+    assert "LoRA" in result["answer"]
+    data = next(e for e in logged if e.get("kind") == "plan_exec")["data"]
+    assert data["invalid_reasons"] == []
+    assert data["n_steps"] == 1
+    assert "malformed_json" not in data["invalid_reasons"]
+
+
+def test_h3_plan_json_with_trailing_junk_is_valid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Smoke-test style: valid object then ``[/s]`` / ``</other>`` noise."""
+    mock_search = _patch_search(monkeypatch, [])
+    body = _plan_json(
+        [{"tool": "search_notes", "args": {"query": "memory", "k": 3}}]
+    )
+    plan = body + "[/s]"
+    mock_llm = MagicMock(
+        side_effect=[
+            (plan, _usage(2)),
+            (_compose("Not found in the notes."), _usage(3)),
+        ]
+    )
+    monkeypatch.setattr("src.harness.h3.llm_with_usage", mock_llm)
+
+    logged: list[dict] = []
+    monkeypatch.setattr(
+        "src.harness.h3.trace.log",
+        lambda **kwargs: logged.append(kwargs),
+    )
+
+    H3PlannerExecutor().answer("q?", run_id="test-h3-junk", reply_type="answer")
+    assert mock_search.call_count == 1
+    data = next(e for e in logged if e.get("kind") == "plan_exec")["data"]
+    assert data["invalid_steps"] == 0
+    assert data["n_steps"] == 1
+
+
 def test_h3_tool_error_recorded_later_steps_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

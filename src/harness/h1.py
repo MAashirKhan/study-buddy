@@ -11,7 +11,10 @@ from src.rag.search import search_notes
 _SYSTEM = (
     "Answer only from the given notes. "
     'If the notes do not contain the answer, say "Not found in the notes." '
-    "End with one line Sources: <pdf> p<page>; ... listing only chunks you used."
+    "End with one Sources: line that lists the real PDF filenames and page "
+    "numbers from the notes you used, e.g. "
+    "Sources: LoRA_addendum.pdf p4; topic10_memory.pdf p5 "
+    "(never write placeholder tokens like <pdf> or p<page>)."
 )
 
 

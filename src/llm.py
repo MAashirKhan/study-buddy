@@ -18,8 +18,12 @@ from src import trace
 
 CACHE_PATH: Path = Path("data/cache.sqlite")
 
-_MAX_ATTEMPTS = 5
-_RETRY_STATUS = {429} | set(range(500, 600))
+# Transient HTTP + connection/timeouts: 4 tries, waits between them.
+_MAX_ATTEMPTS = 4
+_RETRY_WAITS_S: tuple[float, ...] = (10.0, 30.0, 60.0)
+_TRANSIENT_STATUS = frozenset({500, 502, 503, 504})
+_RETRY_STATUS = frozenset({429}) | _TRANSIENT_STATUS
+_NO_RETRY_STATUS = frozenset({400, 401, 403, 404})
 _RETRY_IN_SEC = re.compile(
     r"try again in\s+(\d+(?:\.\d+)?)\s*s",
     re.IGNORECASE,
@@ -158,15 +162,24 @@ def _retry_hint_seconds(response: requests.Response) -> float | None:
     return None
 
 
-def _retry_delay_seconds(response: requests.Response, attempt: int) -> float:
-    """Sleep max(hint, exponential backoff), capped at 60s."""
-    backoff = float(2**attempt)
+def _retry_wait_seconds(
+    attempt: int,
+    response: requests.Response | None = None,
+) -> float:
+    """
+    Wait before the next try after a failed attempt (0-based).
+
+    Schedule: 10s, 30s, 60s. If a Retry-After / body hint is present, use
+    ``max(schedule, hint)`` (uncapped beyond the hint — schedule already ≤60).
+    """
+    idx = min(max(int(attempt), 0), len(_RETRY_WAITS_S) - 1)
+    scheduled = float(_RETRY_WAITS_S[idx])
+    if response is None:
+        return scheduled
     hint = _retry_hint_seconds(response)
     if hint is None:
-        delay = backoff
-    else:
-        delay = max(hint, backoff)
-    return min(60.0, delay)
+        return scheduled
+    return max(scheduled, float(hint))
 
 
 def _is_request_too_large(response: requests.Response) -> bool:
@@ -181,6 +194,26 @@ def _daily_quota_id(response: requests.Response) -> str | None:
         if "PerDay" in quota_id:
             return quota_id
     return None
+
+
+def _log_llm_retry(
+    run_id: str,
+    *,
+    status: int | str,
+    attempt: int,
+    wait_s: float,
+) -> None:
+    """Trace a failed attempt; not a cost line (metrics count kind \"llm\" only)."""
+    trace.log(
+        run_id=run_id,
+        step="retry",
+        kind="llm_retry",
+        data={
+            "status": status,
+            "attempt": int(attempt),
+            "wait_s": float(wait_s),
+        },
+    )
 
 
 def _throttle() -> None:
@@ -228,7 +261,29 @@ def _post_chat(
             body["reasoning_effort"] = REASONING_EFFORT
 
         _throttle()
-        response = requests.post(url, headers=headers, json=body, timeout=60)
+        try:
+            response = requests.post(url, headers=headers, json=body, timeout=60)
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            status_label = (
+                "timeout"
+                if isinstance(exc, requests.Timeout)
+                else "connection_error"
+            )
+            if attempt < _MAX_ATTEMPTS - 1:
+                wait_s = _retry_wait_seconds(attempt, None)
+                _log_llm_retry(
+                    run_id,
+                    status=status_label,
+                    attempt=attempt + 1,
+                    wait_s=wait_s,
+                )
+                time.sleep(wait_s)
+                continue
+            raise RuntimeError(
+                f"LLM {status_label} for {url} (model={config.MODEL}) "
+                f"after {_MAX_ATTEMPTS} attempts: {exc}"
+            ) from exc
+
         if 200 <= response.status_code < 300:
             payload = response.json()
             choice = payload["choices"][0]
@@ -266,8 +321,11 @@ def _post_chat(
 
             return "", usage
 
-        # Hard failure: OTPM/request size cap — retrying will not help.
-        if response.status_code == 429 and _is_request_too_large(response):
+        # Hard failures — never retry.
+        if response.status_code in _NO_RETRY_STATUS:
+            raise _http_error(response, url)
+
+        if _is_request_too_large(response):
             raise _http_error(response, url)
 
         # Hard failure: daily quota — wait until the daily reset.
@@ -280,8 +338,14 @@ def _post_chat(
                 )
 
         if response.status_code in _RETRY_STATUS and attempt < _MAX_ATTEMPTS - 1:
-            delay = _retry_delay_seconds(response, attempt)
-            time.sleep(delay)
+            wait_s = _retry_wait_seconds(attempt, response)
+            _log_llm_retry(
+                run_id,
+                status=int(response.status_code),
+                attempt=attempt + 1,
+                wait_s=wait_s,
+            )
+            time.sleep(wait_s)
             continue
 
         raise _http_error(response, url)

@@ -59,13 +59,22 @@ class Harness:
         self.student_id: str | None = None
         self.student_name: str | None = None
         self.day: int | None = None
+        self.run_id: str | None = None
 
-    def start_session(self, student_id: str, student_name: str, day: int) -> None:
+    def start_session(
+        self,
+        student_id: str,
+        student_name: str,
+        day: int,
+        *,
+        run_id: str | None = None,
+    ) -> None:
         """Clear short-term history and store the active student/day ids."""
         self._history = []
         self.student_id = student_id
         self.student_name = student_name
         self.day = day
+        self.run_id = run_id
         # Bind for grade_answer → record_result (scores; LLM never sets them).
         from src.planner import set_session
 
@@ -81,6 +90,7 @@ class Harness:
         self.student_id = None
         self.student_name = None
         self.day = None
+        self.run_id = None
         from src.planner import clear_session
 
         clear_session()

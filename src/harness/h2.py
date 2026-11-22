@@ -24,7 +24,8 @@ _STEP_FORMAT = (
     "When you can answer:\n"
     "Thought: <reasoning>\n"
     "Final Answer: <answer text>\n"
-    "Sources: <pdf> p<page>; ...\n"
+    "Sources: LoRA_addendum.pdf p4; topic10_memory.pdf p5\n"
+    "(Use real PDF names and pages from observations; never <pdf> placeholders.)\n"
 )
 
 

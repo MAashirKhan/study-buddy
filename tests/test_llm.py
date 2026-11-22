@@ -69,16 +69,32 @@ def test_second_identical_call_is_cache_hit(
     isolated_paths: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    mock_post = MagicMock(return_value=_fake_response(content="cached-reply"))
+    usage = {"prompt_tokens": 11, "completion_tokens": 2, "total_tokens": 13}
+    mock_post = MagicMock(
+        return_value=_fake_response(content="cached-reply", usage=usage)
+    )
     monkeypatch.setattr(llm.requests, "post", mock_post)
 
     messages = [{"role": "user", "content": "hi"}]
-    first = llm.llm(messages, run_id="cache-hit")
-    second = llm.llm(messages, run_id="cache-hit")
+    first, usage_miss = llm.llm_with_usage(messages, run_id="cache-hit")
+    second, usage_hit = llm.llm_with_usage(messages, run_id="cache-hit")
 
     assert first == "cached-reply"
     assert second == "cached-reply"
     assert mock_post.call_count == 1
+    assert usage_miss is not None and usage_miss["total_tokens"] == 13
+    assert usage_hit is not None and usage_hit["total_tokens"] == 13
+
+    rows = [
+        json.loads(line)
+        for line in (trace.TRACES_DIR / "cache-hit.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+        if line.strip()
+    ]
+    assert rows[0]["data"]["cache_hit"] is False
+    assert rows[1]["data"]["cache_hit"] is True
+    assert rows[1]["tokens"]["total_tokens"] == 13
 
 
 def test_different_messages_are_cache_miss(
@@ -145,7 +161,92 @@ def test_429_is_retried(
 
     assert text == "after-retry"
     assert mock_post.call_count == 2
-    assert sleeps and sleeps[0] >= 6.5
+    # Schedule floor is 10s; hint 6.5s → wait max(10, 6.5) = 10.
+    assert sleeps and sleeps[0] >= 10.0
+
+
+def test_503_then_503_then_200_logs_retries(
+    isolated_paths: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps: list[float] = []
+    monkeypatch.setattr(llm.time, "sleep", lambda seconds: sleeps.append(seconds))
+    busy = _fake_response(status_code=503)
+    busy.text = "model is currently experiencing high demand"
+    mock_post = MagicMock(
+        side_effect=[
+            busy,
+            busy,
+            _fake_response(content="ok-after-503"),
+        ]
+    )
+    monkeypatch.setattr(llm.requests, "post", mock_post)
+
+    text = llm.llm([{"role": "user", "content": "busy"}], run_id="retry-503")
+    assert text == "ok-after-503"
+    assert mock_post.call_count == 3
+    assert sleeps == [10.0, 30.0]
+
+    trace_file = trace.TRACES_DIR / "retry-503.jsonl"
+    rows = [
+        json.loads(line)
+        for line in trace_file.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    kinds = [r["kind"] for r in rows]
+    assert kinds.count("llm_retry") == 2
+    assert kinds.count("llm") == 1
+    assert rows[0]["data"] == {"status": 503, "attempt": 1, "wait_s": 10.0}
+    assert rows[1]["data"] == {"status": 503, "attempt": 2, "wait_s": 30.0}
+    assert rows[2]["kind"] == "llm"
+    assert rows[2]["data"]["cache_hit"] is False
+
+
+def test_four_503_raises(
+    isolated_paths: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps: list[float] = []
+    monkeypatch.setattr(llm.time, "sleep", lambda seconds: sleeps.append(seconds))
+    busy = _fake_response(status_code=503)
+    busy.text = "model is currently experiencing high demand"
+    mock_post = MagicMock(return_value=busy)
+    monkeypatch.setattr(llm.requests, "post", mock_post)
+
+    with pytest.raises(RuntimeError, match="LLM HTTP 503"):
+        llm.llm([{"role": "user", "content": "always-busy"}], run_id="fail-503")
+
+    assert mock_post.call_count == 4
+    assert sleeps == [10.0, 30.0, 60.0]
+    trace_file = trace.TRACES_DIR / "fail-503.jsonl"
+    rows = [
+        json.loads(line)
+        for line in trace_file.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(rows) == 3
+    assert all(r["kind"] == "llm_retry" for r in rows)
+    assert "llm" not in {r["kind"] for r in rows}
+
+
+def test_400_is_not_retried(
+    isolated_paths: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps: list[float] = []
+    monkeypatch.setattr(llm.time, "sleep", lambda seconds: sleeps.append(seconds))
+    bad = _fake_response(status_code=400)
+    bad.text = "bad request"
+    mock_post = MagicMock(return_value=bad)
+    monkeypatch.setattr(llm.requests, "post", mock_post)
+
+    with pytest.raises(RuntimeError, match="LLM HTTP 400"):
+        llm.llm([{"role": "user", "content": "bad"}], run_id="no-retry-400")
+
+    assert mock_post.call_count == 1
+    assert sleeps == []
+    trace_file = trace.TRACES_DIR / "no-retry-400.jsonl"
+    assert not trace_file.exists() or not trace_file.read_text(encoding="utf-8").strip()
 
 
 def test_max_tokens_is_part_of_cache_key(

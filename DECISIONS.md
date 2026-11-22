@@ -12,6 +12,10 @@
   Validator dropped malformed JSON, truncated replies and wrong-page items.
   Hand-check: 43/43 checked against PDF text; 5 fixed (1 wrong answer option harness_03; 3 wrong pages contrastive_03, moe_05, reasoning_03; 1 explanation agent_04).
 - 2026-11-14 429 handling: wait for the API's hint (Retry-After / "try again in Ns"), max 60s; never retry "Request too large".
+- 2026-11-22 LLM transient retries: 429 + 500/502/503/504 + connection/timeout; max 4 attempts; waits 10s/30s/60s (max with Retry-After hint); log kind `llm_retry` (not cost). Never retry 400/401/403/404 or "Request too large".
+- 2026-11-22 `run_student` calls `store.reset(student_id)` at start (memories + streaks + topic_scores). H4/H5 share one SQLite file; without this, H5 for ali would inherit H4's ali memories.
+- 2026-11-22 `run_harness` is resumable: skip if `results/raw/{run_id}.jsonl` already has ≥ N day lines; incomplete students restart from day 1 (memory reset via `run_student`). `--force` ignores existing raw files.
+
 - 2026-11-14 Simulated students: 8 scripted, named (dev: Ali, Sara, Hamza; held-out: Ayesha, Bilal, Fatima, Usman, Zainab), 3 weak topics each, learn/forget rates. No LLM, seeded. Held-out used only for the final run.
 - 2026-11-15 Day simulator: each day = plan 3 topics -> quiz -> re-pick 2 topics from today's results -> 2 content questions (rag_eval) -> end session.
   Harness never sees correct_idx; grading only by grade_answer.
@@ -54,6 +58,8 @@
 - 2026-11-17 plan_review order: weak due (lowest score first) -> other due -> never seen (topics.json order) -> not due; ties by name.
   Tool is per harness instance via build_tools(planner=...) (H4 default False; H5 turns it on). Never mutate a shared TOOLS for this — that leaked across harnesses.
   Check: after day 1, Ali LoRA = 35, stage 0, due day 2; plan_review day 2 puts LoRA first (weak_due).
+- 2026-11-23 plan_review order (diagnostic #1): weak_due → new (topics.json) → other due → not due.
+  Why: non-weak due (scores 45–70) were crowding out never-seen scripted weak topics (Agent memory / LoRA stayed "new").
 - 2026-11-18 H5 = H4 + planner + code checker (no LLM judge): uncited_source, low_evidence, bad_topics_line. One retry with WHAT/WHY/FIX, then fallback (answer -> "Not found in the notes.", plan -> plan_review topics).
   Flags verification/memory/forgetting/planner (all default True) for the Step 13 ablations.
 - 2026-11-18 MIN_RETRIEVAL_SCORE = 0.30. rag_eval top-1 scores 0.42–0.65 (min 0.4203); off-topic (Peru, sourdough, FIFA) max 0.1768. No search this turn = score 0.
@@ -73,4 +79,8 @@
 - 2026-11-18 Tests must not write real traces/cache: autouse conftest points TRACES_DIR and llm.CACHE_PATH at tmp_path.
   Real paths: traces/{run_id}.jsonl and data/cache.sqlite.
   Why: 297 test lines (traces/test-*.jsonl) sat next to real traces and would have entered Step 12 metrics; those files were deleted.
-- 2026-11-18 Cost in metrics = only kind "llm" trace lines (not cache hits). Other kinds (e.g. plan_exec) may carry a tokens field; never sum those.
+- 2026-11-18 Cost in metrics = every kind "llm" trace line (cache hit or miss); harness cost must not depend on cache state. Separate `api_calls_per_day` = cache_hit false only (quota). Other kinds (e.g. plan_exec) may carry tokens; never sum those. Cache stores usage_json so hits keep original token counts.
+- 2026-11-22 H1/H2 Sources prompts must use real filename examples — angle-bracket `<pdf> p<page>` placeholders were copied literally and zeroed grounded_answers for H1.
+- 2026-11-22 H3 plan parse extracts the first JSON object (fences / trailing junk like `[/s]`); only truly unparseable plans stay malformed_json.
+- 2026-11-21 run_id = `{harness}_{ablation}_{student}_seed{seed}` (ablation default `base`). No hostname in run_id — same run on two machines must collide visibly. `host` is a metadata field on each day line. Same run_id names `results/raw/` and `traces/` files. Duplicate run_id across input trees (or multi-host day lines in one file) raises; never merge silently.
+- 2026-11-21 Metrics ground truth from simulator day lines only (not harness scores/memory). weak_topic_focus = fraction of round1_topics on days 2..N in that day's weak_topics_at_start. weak_fixed = day-1 weak topics absent from last-day snapshot.weak. memory_recall needs H4/H5 `kind=recall` traces (`topics`, `n`); fraction of days 2..N where a recalled topic is in weak_topics_at_start; 0 without memory.
