@@ -14,7 +14,8 @@ from src.memory import forget as forget_mod
 from src.memory import store as store_mod
 from src.memory.store import all_records, save
 from src.planner import record_result
-from src.simulate import parse_topics, run_student
+from src.simulate import _run_quiz_loop, parse_topics, run_student
+from src.students import Student
 from src.tools import quiz as quiz_mod
 
 TOPICS = [
@@ -81,6 +82,8 @@ REQUIRED_DAY_FIELDS = {
     "round2_topics",
     "weak_topics_at_start",
     "quiz_results",
+    "quiz_recycled",
+    "quiz_slots_skipped",
     "content_results",
     "format_failures",
     "llm_calls",
@@ -165,6 +168,8 @@ def test_run_student_two_days_jsonl(
         assert set(row["topic_order"]) == set(TOPICS)
         assert isinstance(row["weak_topics_at_start"], list)
         assert isinstance(row["quiz_results"], list)
+        assert isinstance(row["quiz_recycled"], int)
+        assert isinstance(row["quiz_slots_skipped"], int)
         assert len(row["content_results"]) == 2
         for cr in row["content_results"]:
             assert "answer" in cr
@@ -184,6 +189,62 @@ def test_run_student_two_days_jsonl(
 
     # Days use different seeded shuffles.
     assert days[0]["topic_order"] != days[1]["topic_order"]
+
+
+def test_quiz_recycle_when_topic_exhausted() -> None:
+    """2-question topic asked 3 times → 3 results; 3rd repeats 1st; recycled==1."""
+    topic = "Tiny Topic"
+    bank = [
+        {
+            "id": "tiny_01",
+            "topic": topic,
+            "question": "Q1?",
+            "options": ["a", "b", "c", "d"],
+            "correct_idx": 0,
+            "explanation": "e1",
+            "pdf": "x.pdf",
+            "page": 1,
+        },
+        {
+            "id": "tiny_02",
+            "topic": topic,
+            "question": "Q2?",
+            "options": ["a", "b", "c", "d"],
+            "correct_idx": 1,
+            "explanation": "e2",
+            "pdf": "x.pdf",
+            "page": 1,
+        },
+    ]
+    quiz_mod.set_bank(bank)
+    bank_index = {str(item["id"]): item for item in bank}
+    student = Student(
+        {
+            "id": "ali",
+            "name": "Ali",
+            "split": "dev",
+            "weak": [topic],
+            "learn_rate": 0.0,
+            "forget_rate": 0.0,
+        },
+        seed=1,
+    )
+    harness = MagicMock()
+    seen_ids: list[str] = []
+
+    results, recycled, skipped = _run_quiz_loop(
+        [topic, topic, topic],
+        student=student,
+        harness=harness,
+        bank_index=bank_index,
+        seen_ids=seen_ids,
+    )
+
+    assert len(results) == 3
+    assert [r["qid"] for r in results] == ["tiny_01", "tiny_02", "tiny_01"]
+    assert recycled == 1
+    assert skipped == 0
+    assert harness.chat.call_count == 3
 
 
 def test_topic_order_identical_across_harnesses(

@@ -112,6 +112,22 @@ def _choose_topics(
     return parsed, 0, llm_calls, tokens
 
 
+def _all_excluded_error(public: dict[str, Any], topic: str) -> bool:
+    return public.get("error") == f"All questions for topic {topic!r} are excluded."
+
+
+def _clear_topic_seen_ids(
+    seen_ids: list[str],
+    topic: str,
+    bank_index: dict[str, dict[str, Any]],
+) -> None:
+    """Drop this topic's question ids from ``seen_ids`` (new cycle for that topic)."""
+    topic_ids = {
+        qid for qid, item in bank_index.items() if str(item.get("topic")) == topic
+    }
+    seen_ids[:] = [qid for qid in seen_ids if qid not in topic_ids]
+
+
 def _run_quiz_loop(
     topics: list[str],
     *,
@@ -119,21 +135,36 @@ def _run_quiz_loop(
     harness: Any,
     bank_index: dict[str, dict[str, Any]],
     seen_ids: list[str],
-) -> list[dict[str, Any]]:
-    """Quiz the student on each topic; chat results into the harness history."""
+) -> tuple[list[dict[str, Any]], int, int]:
+    """
+    Quiz the student on each topic; chat results into the harness history.
+
+    Returns ``(results, quiz_recycled, quiz_slots_skipped)``.
+    When a topic's bank is exhausted (all ids in ``seen_ids``), clear that
+    topic's ids and retry once so the slot is not wasted.
+    """
     results: list[dict[str, Any]] = []
+    recycled = 0
+    skipped = 0
     for topic in topics:
         public = make_quiz(topic, exclude_ids=seen_ids)
+        if "error" in public and _all_excluded_error(public, topic):
+            _clear_topic_seen_ids(seen_ids, topic, bank_index)
+            recycled += 1
+            public = make_quiz(topic, exclude_ids=seen_ids)
         if "error" in public:
+            skipped += 1
             continue
         qid = str(public["id"])
         full = bank_index.get(qid)
         if full is None:
+            skipped += 1
             continue
 
         chosen_idx = student.answer(full)
         graded = grade_answer(qid, chosen_idx)
         if "error" in graded:
+            skipped += 1
             continue
 
         correct = bool(graded["correct"])
@@ -145,7 +176,7 @@ def _run_quiz_loop(
         )
         seen_ids.append(qid)
         results.append({"topic": topic, "qid": qid, "correct": correct})
-    return results
+    return results, recycled, skipped
 
 
 def run_student(
@@ -192,6 +223,8 @@ def run_student(
         llm_calls = 0
         tokens = 0
         quiz_results: list[dict[str, Any]] = []
+        quiz_recycled = 0
+        quiz_slots_skipped = 0
 
         # Same shuffle for every harness given seed/student/day.
         topic_order = list(topics)
@@ -209,15 +242,16 @@ def run_student(
         format_failures += ff
         llm_calls += calls
         tokens += toks
-        quiz_results.extend(
-            _run_quiz_loop(
-                round1,
-                student=student,
-                harness=harness,
-                bank_index=bank_index,
-                seen_ids=seen_ids,
-            )
+        r1, rec1, skip1 = _run_quiz_loop(
+            round1,
+            student=student,
+            harness=harness,
+            bank_index=bank_index,
+            seen_ids=seen_ids,
         )
+        quiz_results.extend(r1)
+        quiz_recycled += rec1
+        quiz_slots_skipped += skip1
 
         retry_prompt = (
             "Based on today's results, choose exactly 2 topics to practise again "
@@ -229,15 +263,16 @@ def run_student(
         format_failures += ff
         llm_calls += calls
         tokens += toks
-        quiz_results.extend(
-            _run_quiz_loop(
-                round2,
-                student=student,
-                harness=harness,
-                bank_index=bank_index,
-                seen_ids=seen_ids,
-            )
+        r2, rec2, skip2 = _run_quiz_loop(
+            round2,
+            student=student,
+            harness=harness,
+            bank_index=bank_index,
+            seen_ids=seen_ids,
         )
+        quiz_results.extend(r2)
+        quiz_recycled += rec2
+        quiz_slots_skipped += skip2
 
         content_results: list[dict[str, Any]] = []
         n_eval = len(rag_eval)
@@ -281,6 +316,8 @@ def run_student(
             "round2_topics": round2,
             "weak_topics_at_start": weak_at_start,
             "quiz_results": quiz_results,
+            "quiz_recycled": quiz_recycled,
+            "quiz_slots_skipped": quiz_slots_skipped,
             "content_results": content_results,
             "format_failures": format_failures,
             "llm_calls": llm_calls,
