@@ -51,6 +51,7 @@
 - Diagnostic #1: `plan_review` order weak_due → new → other due → not due (stop non-weak due from blocking never-seen weak topics)
 - Ablation path: `--ablation` → H5 flags via `get_harness`/`run_student`; tests in `tests/test_ablation.py`
 - Eval fix: quiz bank recycle in `src/simulate.py` only — exhausted topic clears its `seen_ids` and retries; day lines get `quiz_recycled` / `quiz_slots_skipped`. Applies to all harnesses (not a harness diagnostic).
+- Post-freeze crash fix (rule 12): H2/H4/H5 bind tool args before call; bad kwargs → error observation + `bad_tool_args` trace (no crash, no alias). H3 unchanged (already catches tool exceptions). Metrics counts `bad_tool_args`.
 ## Next
 - Final / held-out runs with ablations as needed
 - Re-smoke H1 after Sources prompt fix if not already done

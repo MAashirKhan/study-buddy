@@ -404,6 +404,7 @@ def test_execution_report_lists_labels_with_examples(tmp_path: Path) -> None:
         "bad_topics_line",
         "invalid_plan_step",
         "tool_error",
+        "bad_tool_args",
         "no_memory_recall",
         "ignored_weak_topic",
         "llm_empty",

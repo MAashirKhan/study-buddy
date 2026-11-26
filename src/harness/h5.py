@@ -8,7 +8,14 @@ from typing import Any
 from src import trace
 from src.checker import NOT_FOUND, check
 from src.harness.base import Harness, parse_pages, usage_tokens
-from src.harness.h2 import _MAX_STEPS, _CHUNK_TEXT_LIMIT, _STEP_FORMAT, _action_key
+from src.harness.h2 import (
+    _MAX_STEPS,
+    _CHUNK_TEXT_LIMIT,
+    _STEP_FORMAT,
+    _action_key,
+    _bad_tool_args_observation,
+    _log_bad_tool_args,
+)
 from src.harness.h4 import H4ToolLoopMemory, _session_results_from_history, log_recall
 from src.harness.parser import parse_step
 from src.llm import llm_with_usage
@@ -354,28 +361,42 @@ class H5Verified(H4ToolLoopMemory):
                             action_args = dict(action_args)
                             action_args["k"] = _MAX_SEARCH_K
 
-                    err = validate_args(action_name, action_args, tools)
-                    if err is not None:
-                        observation = err
+                    fn = tools[action_name]["fn"]
+                    bind_err = _bad_tool_args_observation(
+                        action_name, fn, action_args
+                    )
+                    if bind_err is not None:
+                        observation = bind_err
+                        _log_bad_tool_args(
+                            run_id=run_id,
+                            step=f"bad_tool_args_{steps}",
+                            tool=action_name,
+                            fn=fn,
+                            args=action_args,
+                        )
                     else:
-                        result = tools[action_name]["fn"](**action_args)
-                        if action_name == "search_notes":
-                            for chunk in result:
-                                page_key = (chunk["pdf"], int(chunk["page"]))
-                                score = float(chunk.get("score", 0.0))
-                                if score > best_score:
-                                    best_score = score
-                                if page_key not in seen_pages:
-                                    seen_pages.add(page_key)
-                                    retrieved.append(
-                                        {
-                                            "pdf": chunk["pdf"],
-                                            "page": int(chunk["page"]),
-                                        }
-                                    )
-                            observation = _format_notes_observation(result)
+                        err = validate_args(action_name, action_args, tools)
+                        if err is not None:
+                            observation = err
                         else:
-                            observation = str(result)
+                            result = fn(**action_args)
+                            if action_name == "search_notes":
+                                for chunk in result:
+                                    page_key = (chunk["pdf"], int(chunk["page"]))
+                                    score = float(chunk.get("score", 0.0))
+                                    if score > best_score:
+                                        best_score = score
+                                    if page_key not in seen_pages:
+                                        seen_pages.add(page_key)
+                                        retrieved.append(
+                                            {
+                                                "pdf": chunk["pdf"],
+                                                "page": int(chunk["page"]),
+                                            }
+                                        )
+                                observation = _format_notes_observation(result)
+                            else:
+                                observation = str(result)
 
             trace.log(
                 run_id=run_id,

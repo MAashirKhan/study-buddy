@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import inspect
 import json
-from typing import Any
+from typing import Any, Callable
 
 from src import trace
 from src.harness.base import Harness, parse_pages, usage_tokens
@@ -41,6 +42,55 @@ def _format_search_observation(results: list[dict[str, Any]]) -> str:
 
 def _action_key(name: str, args: dict[str, Any]) -> str:
     return json.dumps({"name": name, "args": args}, sort_keys=True, ensure_ascii=False)
+
+
+def _bad_tool_args_observation(
+    name: str,
+    fn: Callable[..., Any],
+    args: dict[str, Any],
+) -> str | None:
+    """
+    If ``args`` cannot bind to ``fn``, return an error observation string.
+
+    Uses ``inspect.signature(fn).bind`` only — does not call ``fn``, so
+    TypeErrors raised inside the tool are not caught here.
+    """
+    try:
+        inspect.signature(fn).bind(**args)
+    except TypeError:
+        expected = list(inspect.signature(fn).parameters)
+        got = list(args.keys())
+        return json.dumps(
+            {
+                "error": (
+                    f"Bad arguments for {name}: got {got}; expected {expected}"
+                )
+            },
+            ensure_ascii=False,
+        )
+    return None
+
+
+def _log_bad_tool_args(
+    *,
+    run_id: str,
+    step: str,
+    tool: str,
+    fn: Callable[..., Any],
+    args: dict[str, Any],
+) -> None:
+    """Write one ``kind=bad_tool_args`` trace line for the execution report."""
+    trace.log(
+        run_id=run_id,
+        step=step,
+        kind="bad_tool_args",
+        data={
+            "label": "bad_tool_args",
+            "tool": tool,
+            "got": list(args.keys()),
+            "expected": list(inspect.signature(fn).parameters),
+        },
+    )
 
 
 class H2ToolLoop(Harness):
@@ -153,22 +203,39 @@ class H2ToolLoop(Harness):
                         f"FIX: use one of: {known}."
                     )
                 else:
-                    err = validate_args(action_name, action_args, tools)
-                    if err is not None:
-                        observation = err
+                    fn = tools[action_name]["fn"]
+                    bind_err = _bad_tool_args_observation(
+                        action_name, fn, action_args
+                    )
+                    if bind_err is not None:
+                        observation = bind_err
+                        _log_bad_tool_args(
+                            run_id=run_id,
+                            step=f"bad_tool_args_{step_idx}",
+                            tool=action_name,
+                            fn=fn,
+                            args=action_args,
+                        )
                     else:
-                        result = tools[action_name]["fn"](**action_args)
-                        if action_name == "search_notes":
-                            for chunk in result:
-                                page_key = (chunk["pdf"], int(chunk["page"]))
-                                if page_key not in seen_pages:
-                                    seen_pages.add(page_key)
-                                    retrieved.append(
-                                        {"pdf": chunk["pdf"], "page": int(chunk["page"])}
-                                    )
-                            observation = _format_search_observation(result)
+                        err = validate_args(action_name, action_args, tools)
+                        if err is not None:
+                            observation = err
                         else:
-                            observation = str(result)
+                            result = fn(**action_args)
+                            if action_name == "search_notes":
+                                for chunk in result:
+                                    page_key = (chunk["pdf"], int(chunk["page"]))
+                                    if page_key not in seen_pages:
+                                        seen_pages.add(page_key)
+                                        retrieved.append(
+                                            {
+                                                "pdf": chunk["pdf"],
+                                                "page": int(chunk["page"]),
+                                            }
+                                        )
+                                observation = _format_search_observation(result)
+                            else:
+                                observation = str(result)
 
             trace.log(
                 run_id=run_id,

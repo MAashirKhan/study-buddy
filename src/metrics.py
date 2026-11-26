@@ -23,6 +23,7 @@ FAILURE_LABELS: tuple[str, ...] = (
     "bad_topics_line",
     "invalid_plan_step",
     "tool_error",
+    "bad_tool_args",
     "no_memory_recall",
     "ignored_weak_topic",
     "llm_empty",
@@ -370,6 +371,8 @@ def _collect_failure_labels(
                     mark("tool_error")
         elif kind == "tool_error":
             mark("tool_error")
+        elif kind == "bad_tool_args":
+            mark("bad_tool_args")
         elif kind == "llm_empty":
             mark("llm_empty")
         elif kind == "rate_limited":

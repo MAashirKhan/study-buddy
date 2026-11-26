@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from unittest.mock import MagicMock
 
 import pytest
@@ -242,6 +243,86 @@ def test_h2_unknown_tool_then_recovery(monkeypatch: pytest.MonkeyPatch) -> None:
     obs = message_snapshots[1][-1]["content"]
     assert "Unknown tool" in obs
     assert "not_a_tool" in obs
+
+
+def test_h2_bad_tool_args_continues(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Wrong kwargs become an observation; loop continues; bad_tool_args is traced."""
+    chunks = [
+        {
+            "chunk_id": "a",
+            "pdf": "notes.pdf",
+            "page": 1,
+            "score": 0.8,
+            "text": "A fact.",
+        }
+    ]
+    # Real signature required: MagicMock accepts any kwargs and would skip bind.
+    calls: list[dict] = []
+
+    def fake_search(query: str, k: int = 4):
+        calls.append({"query": query, "k": k})
+        return chunks
+
+    monkeypatch.setitem(registry.TOOLS["search_notes"], "fn", fake_search)
+
+    replies = [
+        (
+            "Thought: search with wrong key\n"
+            "Action: search_notes\n"
+            'Action Input: {"q": "LoRA"}',
+            _usage(5),
+        ),
+        (
+            "Thought: use the right key\n"
+            "Action: search_notes\n"
+            'Action Input: {"query": "LoRA"}',
+            _usage(6),
+        ),
+        (
+            "Thought: finish\n"
+            "Final Answer: A fact.\n"
+            "Sources: notes.pdf p1",
+            _usage(7),
+        ),
+    ]
+    message_snapshots: list[list[dict]] = []
+    reply_iter = iter(replies)
+
+    def fake_llm(messages: list, run_id: str = "default"):
+        message_snapshots.append(list(messages))
+        return next(reply_iter)
+
+    monkeypatch.setattr("src.harness.h2.llm_with_usage", fake_llm)
+
+    result = H2ToolLoop().answer(
+        "q?", run_id="test-h2-bad-args", reply_type="answer"
+    )
+
+    assert calls == [{"query": "LoRA", "k": 4}]
+    assert result["steps"] == 3
+    assert "A fact." in result["answer"]
+    assert len(message_snapshots) == 3
+    obs = message_snapshots[1][-1]["content"]
+    assert "Observation:" in obs
+    assert "Bad arguments for search_notes" in obs
+    assert "['q']" in obs
+    assert "query" in obs
+
+    from src import trace
+
+    lines = (trace.TRACES_DIR / "test-h2-bad-args.jsonl").read_text(
+        encoding="utf-8"
+    ).splitlines()
+    labeled = [
+        json.loads(line)
+        for line in lines
+        if json.loads(line).get("kind") == "bad_tool_args"
+    ]
+    assert len(labeled) == 1
+    assert labeled[0]["data"]["label"] == "bad_tool_args"
+    assert labeled[0]["data"]["tool"] == "search_notes"
+    assert labeled[0]["data"]["got"] == ["q"]
+    assert "query" in labeled[0]["data"]["expected"]
 
 
 def test_h2_same_action_twice_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
