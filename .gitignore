@@ -8,4 +8,5 @@ traces/
 data/pdfs
 data/chunks.json
 data/memory.sqlite
-results/results_dev/
+results/
+results_dev/
