@@ -10,3 +10,4 @@ data/chunks.json
 data/memory.sqlite
 results/
 results_dev/
+data/ui_memory.sqlite
